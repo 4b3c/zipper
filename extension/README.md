@@ -37,13 +37,15 @@ A collector runs on every page load; `background.js` decides what goes out, by h
 | Page load, reading differs from the last one Zipper acknowledged | **yes** |
 | Page load, identical | no |
 | 30-minute heartbeat in an open tab | **always** |
+| The panel's ↻ button | **always**, then the panel redraws |
 
 - The hash is SHA-256 over sorted keys, minus a small `VOLATILE` list (`new_activity` flips
   when an item is merely viewed).
 - **The heartbeat ignores the hash** so `canvas.json`'s `fetched` stamp can tell
   "unchanged, read just now" from "unchanged, read this morning".
 - **The hash is stored only after Zipper acknowledges the POST**, so a failed send is
-  retried. A 60-second floor stops two tabs double-sending; it never suppresses the heartbeat.
+  retried. A 60-second floor stops two tabs double-sending; it never suppresses the heartbeat
+  or the ↻ button, and a load it turned away is retried once the minute is up.
 
 ## The Canvas to-do panel
 
