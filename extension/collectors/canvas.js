@@ -126,20 +126,48 @@
    * collectors-conclude-nothing line; in the background every future collector
    * inherits it for free.
    */
-  async function run(reason) {
+  /* `force` is the panel's Refresh button: they just submitted something and
+   * want it seen now, so the reporter skips both the hash and the 60-second
+   * floor. A load the floor turned away is retried once the floor has passed,
+   * because otherwise a submission made right after another Canvas page load
+   * waits for the next page they happen to open, or the half-hour heartbeat.
+   */
+  const FLOOR_RETRY_MS = 61 * 1000;
+  const FORCE_GAP_MS = 5 * 1000;
+  let retry = null;
+  let forcedAt = 0;
+
+  async function run(reason, force) {
     try {
       const items = await planner();
-      if (!items.length) return;
+      if (!items.length) return { ok: false, error: 'no planner items' };
       const courseIds = [...new Set(items.map((i) => i.course_id).filter(Boolean))];
       const assignments = await descriptions(courseIds);
-      api.runtime.sendMessage({ type: 'zipper:data', collector: 'canvas',
-                                reason, payload: { items, assignments } });
+      const out = await api.runtime.sendMessage({
+        type: 'zipper:data', collector: 'canvas', reason, force: force === true,
+        payload: { items, assignments } });
+      if (out && out.skipped === 'floor' && !retry) {
+        retry = setTimeout(() => { retry = null; run('load'); }, FLOOR_RETRY_MS);
+      }
+      return out || { ok: false, error: 'no reply from the background' };
     } catch (e) {
       // Never surface anything to the page. A failed read is Zipper's problem to
       // notice by the data going stale, not an alert over their coursework.
       console.debug('[zipper] canvas collector:', e);
+      return { ok: false, error: String(e) };
     }
   }
+
+  // The panel (ui/canvas-todo.js) is a separate content script; the DOM is the
+  // only thing the two share. It asks with `zipper:canvas-reread` and hears
+  // back on `zipper:canvas-sent` once Zipper has the reading.
+  document.addEventListener('zipper:canvas-reread', async () => {
+    if (Date.now() - forcedAt < FORCE_GAP_MS) return;
+    forcedAt = Date.now();
+    const out = await run('load', true);
+    document.dispatchEvent(new CustomEvent('zipper:canvas-sent',
+      { detail: { ok: !!out && out.ok !== false } }));
+  });
 
   run('load');
 

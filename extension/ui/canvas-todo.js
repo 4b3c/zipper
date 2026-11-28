@@ -140,6 +140,9 @@
           line-height: 1; color: #6b7780; cursor: pointer; padding: 0 .3rem;
           border-radius: 4px; }
   .step:hover { background: #f2f4f6; color: #2d3b45; }
+  .again { font-size: .95rem; }
+  .again.busy { animation: zspin 1s linear infinite; pointer-events: none; }
+  @keyframes zspin { to { transform: rotate(360deg); } }
   .span { font-size: .72rem; color: #6b7780; white-space: nowrap; }
 
   /* How much of the week is behind them, which is the one number the list
@@ -390,6 +393,7 @@
  * back to To Do while they are reading Done.
  */
   let tab = 'todo';
+  let rereading = false;   // the Refresh button is waiting on the collector
 
   /* Two tabs rather than one list, because sinking done work was not enough.
    *
@@ -436,7 +440,17 @@
     // is the only thing that answers "has the new build arrived here yet".
     const v = (api.runtime.getManifest && api.runtime.getManifest().version) || '?';
     span.textContent = (spanOf(week) || 'zipper') + '  \u00b7  v' + v;
-    head.append(left, span);
+    // Re-read Canvas now and send it, for the moment right after a submission.
+    // The collector does the reading; this only asks, then redraws when told.
+    const again = document.createElement('button');
+    again.className = 'step again' + (rereading ? ' busy' : '');
+    again.textContent = '\u21bb';
+    again.title = 'Re-read Canvas now';
+    again.addEventListener('click', reread);
+    const right = document.createElement('div');
+    right.className = 'nav';
+    right.append(span, again);
+    head.append(left, right);
     wrap.appendChild(head);
 
     if (error) {
@@ -523,6 +537,20 @@
     offset = n;
     refresh(false);
   }
+
+  function reread() {
+    if (rereading) return;
+    rereading = true;
+    const btn = root && root.querySelector('.again');
+    if (btn) btn.classList.add('busy');
+    document.dispatchEvent(new CustomEvent('zipper:canvas-reread'));
+    // If the collector never answers (a page it does not run on), stop spinning.
+    setTimeout(() => { if (rereading) { rereading = false; refresh(true); } }, 20000);
+  }
+  document.addEventListener('zipper:canvas-sent', () => {
+    rereading = false;
+    refresh(true);
+  });
 
   async function refresh(force) {
     if (!root) return;
