@@ -20,6 +20,7 @@ function. Three tiers:
     read       status, service.status, service.logs, containers     just runs
     routine    service.restart <name in restart_auto>,              runs, logged,
                container.restart <the caller's own id>,             and announced
+               preview.on|off <port> (zippers with `previews`),
                run <a command listed in routine_commands, exactly>
     advanced   service.restart <any other allowed service>,         needs approval
                run <command>  (a root shell command)
@@ -112,6 +113,11 @@ DEFAULT_CONFIG = {
     'systemctl': 'systemctl',
     'journalctl': 'journalctl',
     'docker': 'docker',
+    'tailscale': 'tailscale',
+    # Tailnet previews (`preview.on <https port> <loopback port>`): a zipper whose entry
+    # has `"previews": true` may put a loopback port on the tailnet over HTTPS, on one of
+    # these ports only. Never the dashboard's 8443/9443, never the public internet.
+    'preview_ports': list(range(8801, 8900)),
 }
 
 
@@ -293,6 +299,31 @@ def classify(cfg, zid, verb, args):
             '%(g)s diff --quiet HEAD || { echo "uncommitted changes"; exit 1; }; '
             '%(g)s pull --ff-only && %(dc)s up -d --build') % {'g': git, 'dc': dc}), \
             'site.deploy %s' % s
+    if verb in ('preview.on', 'preview.off', 'preview.list'):
+        if not cfg['zippers'].get(zid, {}).get('previews'):
+            raise ValueError('this zipper may not make tailnet previews')
+        ts = cfg['tailscale']
+        if verb == 'preview.list':
+            return 'read', [ts, 'serve', 'status'], 'preview.list'
+        try:
+            port = int(args[0])
+        except (IndexError, ValueError):
+            raise ValueError('needs the https port, one of %d-%d'
+                             % (min(cfg['preview_ports']), max(cfg['preview_ports'])))
+        if port not in cfg['preview_ports']:
+            raise ValueError('https port %d is not a preview port' % port)
+        if verb == 'preview.off':
+            return 'routine', [ts, 'serve', '--https=%d' % port, 'off'], 'preview.off %d' % port
+        try:
+            local = int(args[1])
+        except (IndexError, ValueError):
+            raise ValueError('needs the loopback port to show')
+        if not 1024 <= local <= 65535:
+            raise ValueError('loopback port must be 1024-65535')
+        # Always loopback: the target is built here, never taken from the request.
+        return 'routine', [ts, 'serve', '--bg', '--https=%d' % port,
+                           'http://127.0.0.1:%d' % local], \
+            'preview.on %d -> 127.0.0.1:%d' % (port, local)
     if verb == 'invite.create':
         return 'advanced', None, 'invite.create'
     if verb == 'run':
@@ -512,6 +543,7 @@ def handle(state, zid, req):
         return {'ok': True, 'tiers': allowed,
                 'output': 'status, containers, disk, service.status|logs|restart <%s>, '
                           'site.status|logs|restart|deploy <%s>, '
+                          'preview.on <port> <loopback port>|preview.off <port>|preview.list, '
                           'container.restart, invite.create, run --why "<reason>" <command>'
                           % ('|'.join(cfg['services']),
                              '|'.join(cfg['zippers'].get(zid, {}).get('sites', [])))}
@@ -531,6 +563,31 @@ def handle(state, zid, req):
         tier, what, desc = classify(cfg, zid, verb, args)
     except ValueError as e:
         return {'ok': False, 'error': str(e)}
+    if verb in ('preview.on', 'preview.off', 'preview.list'):
+        if not cfg['zippers'].get(zid, {}).get('previews'):
+            raise ValueError('this zipper may not make tailnet previews')
+        ts = cfg['tailscale']
+        if verb == 'preview.list':
+            return 'read', [ts, 'serve', 'status'], 'preview.list'
+        try:
+            port = int(args[0])
+        except (IndexError, ValueError):
+            raise ValueError('needs the https port, one of %d-%d'
+                             % (min(cfg['preview_ports']), max(cfg['preview_ports'])))
+        if port not in cfg['preview_ports']:
+            raise ValueError('https port %d is not a preview port' % port)
+        if verb == 'preview.off':
+            return 'routine', [ts, 'serve', '--https=%d' % port, 'off'], 'preview.off %d' % port
+        try:
+            local = int(args[1])
+        except (IndexError, ValueError):
+            raise ValueError('needs the loopback port to show')
+        if not 1024 <= local <= 65535:
+            raise ValueError('loopback port must be 1024-65535')
+        # Always loopback: the target is built here, never taken from the request.
+        return 'routine', [ts, 'serve', '--bg', '--https=%d' % port,
+                           'http://127.0.0.1:%d' % local], \
+            'preview.on %d -> 127.0.0.1:%d' % (port, local)
     if verb == 'invite.create':
         what = lambda: invite_create(state, zid)    # noqa: E731
         why = why or "Make a one-use invite code for a new friend's zipper"
