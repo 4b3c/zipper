@@ -238,6 +238,26 @@ class HostTiers(unittest.TestCase):
         with self.assertRaises(ValueError):       # not allowed previews
             hostd.classify(cfg, 'zipper-1', 'preview.on', ['8802', '8002'])
 
+    def test_previews_run_through_handle(self):
+        from unittest import mock
+        cfg = dict(self.cfg, zippers={'zipper-0': {'tiers': ['read', 'routine'], 'previews': True},
+                                      'zipper-1': {'tiers': ['read', 'routine']}})
+        st = hostd.State(cfg)
+        ran = []
+        with mock.patch.object(hostd, '_execute', lambda what: ran.append(what) or {'ok': True, 'output': ''}), \
+                mock.patch.object(hostd, 'announce', lambda *a, **k: None), \
+                mock.patch.object(hostd, 'log', lambda *a, **k: None):
+            for verb, args in (('preview.on', ['8802', '8002']), ('preview.off', ['8802']),
+                               ('preview.list', [])):
+                res = hostd.handle(st, 'zipper-0', {'verb': verb, 'args': args})
+                self.assertIsInstance(res, dict)
+                self.assertTrue(res['ok'], res)
+            self.assertEqual(ran[0], ['tailscale', 'serve', '--bg', '--https=8802', 'http://127.0.0.1:8002'])
+            self.assertEqual(len(ran), 3)
+            res = hostd.handle(st, 'zipper-1', {'verb': 'preview.on', 'args': ['8802', '8002']})
+            self.assertFalse(res['ok'])
+            self.assertEqual(len(ran), 3)
+
     def test_routine_commands_match_exactly(self):
         cfg = dict(self.cfg, routine_commands=['systemctl restart zipper-bridge'])
         self.assertEqual(hostd.classify(cfg, 'zipper-0', 'run',
