@@ -9,6 +9,10 @@ is simply out of reach and this says so.
     zipper host site.status|site.logs|site.restart|site.deploy <site> [lines]
                                           its own sites (host config); deploy pulls clean
                                           main and rebuilds; none needs approval
+    zipper host preview.on <https port> <loopback port> | preview.off <https port> | preview.list
+                                          show a loopback port on the tailnet at
+                                          https://<host>.ts.net:<port>/ (ports 8801-8899);
+                                          no approval, for zippers allowed `previews`
     zipper host service.status|service.logs|service.restart <name> [lines]
     zipper host container.restart
     zipper host run --why "<reason>" <command...>
