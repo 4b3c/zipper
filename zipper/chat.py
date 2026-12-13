@@ -106,7 +106,7 @@ def discord_typing(active, thread_id=None):
         return {'ok': False, 'error': str(e)}
 
 
-def discord_status(active, thread_id=None, slot='turn', label=''):
+def discord_status(active, thread_id=None, slot='turn', label='', silent=False):
     """Show or clear a thread's status message -- see `bot/status.py`.
 
     `turn` is cleared by the reply (the Stop hook) and nothing else: an
@@ -119,7 +119,8 @@ def discord_status(active, thread_id=None, slot='turn', label=''):
         return {'ok': False, 'error': 'no thread'}
     try:
         return _bot('/status', {'thread_id': thread_id, 'active': bool(active),
-                                'slot': slot, 'label': label}, timeout=30)
+                                'slot': slot, 'label': label, 'silent': bool(silent)},
+                    timeout=30)
     except Exception as e:
         return {'ok': False, 'error': str(e)}
 
@@ -132,9 +133,13 @@ def discord_on():
 OFF = {'ok': False, 'error': 'the discord scoop is off -- nothing was sent'}
 
 
-def discord_send(message, file_path=None, thread_id=None):
+def discord_send(message, file_path=None, thread_id=None, silent=False, ping=False):
     """Post to Discord. With the scoop off, sends nothing and says so; everything
-    that posts (the digest, pass alerts, peers, `discord send`) comes through here."""
+    that posts (the digest, pass alerts, peers, `discord send`) comes through here.
+
+    `silent` posts without a notification (Discord's @silent); `ping` mentions
+    the server's owner so it notifies even in a thread he is not a member of.
+    Both exist for desk conversations -- see `zipper/web/desk.py`."""
     if not discord_on():
         return dict(OFF)
     thread_id = thread_id or default_thread()
@@ -142,7 +147,8 @@ def discord_send(message, file_path=None, thread_id=None):
         if file_path:
             r = _bot_multipart('/send', message, os.path.expanduser(file_path), thread_id)
         else:
-            r = _bot('/send', {'message': message, 'thread_id': thread_id})
+            r = _bot('/send', {'message': message, 'thread_id': thread_id,
+                               'silent': bool(silent), 'ping': bool(ping)})
     finally:
         # **In a `finally`, and that is the whole point.** This used to sit after
         # the send, with a comment claiming no code path could reply and leave

@@ -302,6 +302,24 @@ The hook's rules:
 - **Log every decision** to `Inbox/forward.log`, including "decided this was typed".
 - `discord_send` clears the typing indicator in a `finally`.
 
+### The desk
+
+`/desk` (`zipper/web/desk.py`, page in `desk_ui.py`) is a chat view of every thread
+conversation, for the operator at a computer. It is **not a second kind of conversation**: a
+desk message goes through `conversations.deliver(tid, text, 'desk')`, the same headless path
+as a Discord message, and a new desk conversation first opens a Discord thread to key on. No
+tmux pane is involved, so the pane/thread coupling in HISTORY.md (2026-09-17) stays gone.
+
+- Each desk message is mirrored into the thread first, `silent` (Discord's @silent), marked 🖥️.
+  The thread's starter message and the status message are silent too.
+- The page reads the transcript by byte offset (`/api/desk/log`), so it shows tool calls and
+  results as they happen, and only parses complete lines.
+- **How loudly the reply goes** is the hook's call: a turn whose prompts all came from the desk
+  is sent `silent` while `deskstate.present(tid)` (a heartbeat in the last 60 s from a visible,
+  recently touched tab), and with `ping` (mentions the server owner) once he has left. Any
+  prompt from Discord means the phone is in hand, so it notifies as always.
+- `stop` typed at the desk stops the turn like a thread's `stop`, with silent notices.
+
 ### The idle sweep
 
 A price signal, not a saving: an idle instance costs nothing, but after the prompt cache

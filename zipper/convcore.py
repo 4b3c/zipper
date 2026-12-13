@@ -656,7 +656,7 @@ def delivery_key(text):
     return hashlib.sha1(' '.join((text or '').split()).encode('utf-8')).hexdigest()
 
 
-def note_delivery(thread_id, text):
+def note_delivery(thread_id, text, source='discord'):
     """Remember that *this* text reached the conversation from Discord.
 
     **This is the only record of where a message came from, and it lives here
@@ -692,7 +692,7 @@ def note_delivery(thread_id, text):
         row = d.setdefault(str(thread_id), {})
         rows = [e for e in (row.get('deliveries') or [])
                 if isinstance(e, dict) and e.get('key')]
-        rows.append({'key': delivery_key(text),
+        rows.append({'key': delivery_key(text), 'source': source,
                      'at': now.isoformat(timespec='seconds')})
         row['deliveries'] = _fresh_deliveries(rows, now)
         # Kept in step for anything still reading the old field -- the dashboard
@@ -733,6 +733,26 @@ def delivered(thread_id, text):
             return True
     d = row.get('last_delivered') or {}
     return bool(d.get('key')) and d['key'] == key
+
+
+def delivered_from(thread_id, text):
+    """Which door `text` came through: 'discord', 'desk', or '' if neither.
+
+    The Stop hook asks this to decide how loudly to forward a reply. A message
+    typed in Discord means he is on his phone, so the reply notifies as it always
+    has; one typed at the desk view means he is at the desk, so the mirrored
+    reply goes silently unless he has since left (see `zipper/web/desk.py`).
+    An entry written before sources were recorded counts as Discord.
+    """
+    row = load().get(str(thread_id)) or {}
+    key = delivery_key(text)
+    now = datetime.datetime.now()
+    for e in reversed(_fresh_deliveries([e for e in (row.get('deliveries') or [])
+                                         if isinstance(e, dict) and e.get('key')], now)):
+        if e['key'] == key:
+            return e.get('source') or 'discord'
+    d = row.get('last_delivered') or {}
+    return 'discord' if (d.get('key') and d['key'] == key) else ''
 
 
 def clear_delivery(thread_id, text=None):
@@ -786,7 +806,7 @@ def deliver(thread_id, text, source='discord'):
     under `-p`; nothing here posts it.
     """
     from . import convhead          # imported here: convhead imports this module
-    note_delivery(thread_id, text)
+    note_delivery(thread_id, text, 'desk' if source == 'desk' else 'discord')
     r = convhead.deliver(thread_id, text, wait='echo')
     if not r.get('ok'):
         clear_delivery(thread_id, text)

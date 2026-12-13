@@ -1026,7 +1026,7 @@ class StatusMessage(unittest.TestCase):
         self.me = Author()
 
         class Thread:
-            async def send(self, content):
+            async def send(self, content, silent=False):
                 test.log.append(('send', content))
                 return Msg(len(test.log))
             def get_partial_message(self, mid):

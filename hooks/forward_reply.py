@@ -307,8 +307,22 @@ def main():
         _log('skip  %s already forwarded %s' % (tid, uuid_))
         return
 
+    # **How loudly.** A turn asked from Discord means he is on his phone, so the
+    # reply notifies as it always has. A turn asked only from the desk view
+    # (`zipper/web/desk.py`) is mirrored silently while he is still at the desk,
+    # and pings him if he has left -- one buzz, only when something is waiting.
+    sources = {conversations.delivered_from(tid, u) for u in (turn_users or [last_user])}
+    sources.discard('')
+    silent = ping = False
+    if sources == {'desk'}:
+        from zipper import deskstate
+        if deskstate.present(tid):
+            silent = True
+        else:
+            ping = True
+
     try:
-        chat.discord_send(reply, thread_id=tid)
+        chat.discord_send(reply, thread_id=tid, silent=silent, ping=ping)
     except Exception as e:
         # Never block the turn on Discord -- but never fail invisibly either,
         # and never leave the thread showing a typing indicator for an answer
@@ -321,7 +335,8 @@ def main():
         except Exception:
             pass
         return
-    _log('sent  %s %d chars uuid=%s' % (tid, len(reply), uuid_))
+    _log('sent  %s %d chars uuid=%s%s' % (tid, len(reply), uuid_,
+                                          ' silent' if silent else ' ping' if ping else ''))
     # After the reply, so the thread never shows neither. Only on success: a
     # reply that failed to send leaves the status for the bot to mark stopped.
     chat.discord_status(False, tid)

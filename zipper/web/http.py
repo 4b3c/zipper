@@ -12,7 +12,7 @@ from .conv import (PASTE_DIR, TTYD, _prune_pastes, _queue_prompt, close_conversa
                    conversation_rows,
                    current_conversation, new_conversation, newest_buffer,
                    open_conversation, start_session)
-from . import extapi
+from . import extapi, desk
 from .data import close_task, delete_task, toggle_done, week_worklist, worklist_at
 from .live import live_sig
 from .feed import (SUBS, SUBS_LOCK, do_refresh, emit_diff, feed_load, feed_mark,
@@ -179,6 +179,8 @@ class Handler(BaseHTTPRequestHandler):
             self._send(404, 'the dashboard scoop is off', 'text/plain; charset=utf-8')
             return
         if self._login_get():
+            return
+        if desk.get(self):              # /desk and /api/desk/* (zipper/web/desk.py)
             return
         if self.path == '/' or self.path.startswith('/?'):
             # The front page. `?day=` selects which day the schedule draws;
@@ -367,6 +369,8 @@ class Handler(BaseHTTPRequestHandler):
             return
         if self.path == '/login':
             self._login_post()
+            return
+        if desk.post(self):
             return
         if self.path.split('?')[0] in ('/api/sitetime', '/api/canvasfiles'):
             self._extapi_post()
