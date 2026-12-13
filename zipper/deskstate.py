@@ -6,10 +6,11 @@ he is sitting in front of the dashboard. The reply that should buzz is the one
 that finishes after he has walked away -- that is the only moment a phone
 notification is worth anything.
 
-The page reports presence: every 15 seconds while the tab is visible and he has
-touched it recently, and once with `here=False` when it is hidden. Presence is
-therefore the absence of news for a minute, which also covers the cases the page
-cannot announce: a closed laptop, a dropped network, a crashed tab.
+The page reports presence every 15 seconds for as long as it is open, whether or
+not the tab is in front: switching to another tab or app is not leaving (he asked
+for that on 2026-12-13; an instant "away" was logic for a problem nobody had).
+Leaving is the heartbeat stopping -- the tab closed, the laptop shut, the network
+gone -- and it counts after `AWAY_AFTER` seconds of silence.
 
 Kept outside `zipper/web/` because the Stop hook reads it, and the hook must not
 import the dashboard.
@@ -19,7 +20,7 @@ import os, json, time
 from .core import INBOX
 
 PATH = os.path.join(INBOX, 'desk-presence.json')
-AWAY_AFTER = 60          # seconds without a heartbeat before he counts as gone
+AWAY_AFTER = 90          # seconds without a heartbeat before he counts as gone
 
 
 def _load():

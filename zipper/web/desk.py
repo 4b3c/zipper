@@ -28,6 +28,7 @@ from .base import *
 from .base import chat, conversations
 from .feed import publish
 from .. import convcore, convhead, deskstate, stopturn
+from . import files
 
 GLYPH = '\U0001F5A5️'      # what marks a desk message in the thread
 TAIL_BYTES = 2_000_000           # first load reads this much of a transcript
@@ -55,6 +56,7 @@ def rows():
                     'desk': bool(r.get('desk')),
                     'running': convhead.turn_running(tid),
                     'idle_for': r.get('idle_for'),
+                    'last': r.get('last_active_ts') or 0,
                     'tokens': r.get('context_tokens') or 0})
         if len(out) >= LIST_MAX:
             break
@@ -193,6 +195,55 @@ def _deliver(tid, text):
         publish('status', 'desk        -> thread %s (%s)' % (tid, res.get('state')))
 
 
+UPLOAD_MAX = 20 * 1024 * 1024
+ATTACH = 'attached file saved here: '
+
+
+def upload(name, data):
+    """Save a file pasted or dropped into the desk, where Discord's attachments go.
+
+    Same folder, same line in the prompt (`attached file saved here: <path>`), so a
+    pasted screenshot reaches the conversation exactly the way a phone photo does
+    and every rule about attachments (copy what matters out of /tmp) still holds.
+    """
+    from .files import ATTACH_DIR
+    if not data:
+        raise ValueError('empty file')
+    if len(data) > UPLOAD_MAX:
+        raise ValueError('over the %dMB limit' % (UPLOAD_MAX // 1024 // 1024))
+    safe = ''.join(c if c.isalnum() or c in '._-' else '_' for c in os.path.basename(name or ''))
+    safe = safe.strip('._') or 'pasted.png'
+    d = os.path.join(ATTACH_DIR, 'desk-%d-%s' % (int(time.time()), os.urandom(3).hex()))
+    os.makedirs(d, exist_ok=True)
+    path = os.path.join(d, safe[:80])
+    with open(path, 'wb') as fh:
+        fh.write(data)
+    return path
+
+
+def _split_attachments(text):
+    """(what he typed, [attached paths]) -- the paths are only ones we saved."""
+    from .files import ATTACH_DIR
+    words, paths = [], []
+    for line in text.split('\n'):
+        p = line[len(ATTACH):].strip() if line.startswith(ATTACH) else ''
+        if p and os.path.realpath(p).startswith(os.path.realpath(ATTACH_DIR) + os.sep):
+            paths.append(p)
+        else:
+            words.append(line)
+    return '\n'.join(words).strip(), paths
+
+
+def _mirror(tid, text):
+    """His message, into the thread: the words, then each attached file. All silent."""
+    words, paths = _split_attachments(text)
+    if words or not paths:
+        chat.discord_send('%s %s' % (GLYPH, words), thread_id=tid, silent=True)
+    for p in paths:
+        if os.path.isfile(p):
+            chat.discord_send(GLYPH if not words else '', file_path=p, thread_id=tid, silent=True)
+
+
 def stop(tid):
     """`stop` typed at the desk: the same as in a thread, but every line silent."""
     tid = str(tid)
@@ -217,16 +268,22 @@ def send(tid, text):
     if not chat.discord_on():
         return {'ok': False, 'error': 'the discord scoop is off; the desk mirrors into Discord'}
     if not tid:
-        title = ' '.join(text.split())[:60] or 'desk conversation'
+        words, paths = _split_attachments(text)
+        title = ' '.join(words.split())[:60] or 'desk conversation'
         try:
-            r = chat._bot('/thread', {'message': '%s %s' % (GLYPH, text), 'name': title,
-                                      'silent': True}, timeout=30)
+            r = chat._bot('/thread', {'message': '%s %s' % (GLYPH, words or 'image'),
+                                      'name': title, 'silent': True}, timeout=30)
         except Exception as e:
             return {'ok': False, 'error': 'could not open a thread: %s' % e}
         if not r.get('ok'):
             return {'ok': False, 'error': r.get('error') or 'could not open a thread'}
         tid = str(r['thread_id'])
         conversations.touch(tid, title=title, desk=True)
+        for p in paths:
+            try:
+                chat.discord_send('', file_path=p, thread_id=tid, silent=True)
+            except Exception as e:
+                publish('status', 'desk        mirror to %s failed: %s' % (tid, e))
     else:
         tid = str(tid)
         if not conversations.load().get(tid):
@@ -234,7 +291,7 @@ def send(tid, text):
         if stopturn.is_stop(text):
             return dict(stop(tid), thread_id=tid)
         try:
-            chat.discord_send('%s %s' % (GLYPH, text), thread_id=tid, silent=True)
+            _mirror(tid, text)
         except Exception as e:
             # The mirror is for the phone; the desk still has the message, so a
             # Discord hiccup must not cost the turn. Said on the page instead.
@@ -254,6 +311,8 @@ def get(handler):
     """GET /desk and /api/desk/*. True if handled."""
     path, _, query = handler.path.partition('?')
     q = urllib.parse.parse_qs(query)
+    if files.get(handler):
+        return True
     if path == '/desk':
         from .desk_ui import page
         handler._send(200, page())
@@ -278,6 +337,18 @@ def post(handler):
     if not path.startswith('/api/desk/'):
         return False
     n = int(handler.headers.get('Content-Length', 0) or 0)
+    if path == '/api/desk/upload':
+        if n > UPLOAD_MAX:
+            handler._send(413, json.dumps({'ok': False, 'error': 'too large'}), 'application/json')
+            return True
+        try:
+            p = upload(urllib.parse.unquote(handler.headers.get('X-Name') or ''),
+                       handler.rfile.read(n) if n else b'')
+            res = {'ok': True, 'path': p}
+        except (ValueError, OSError) as e:
+            res = {'ok': False, 'error': str(e)}
+        handler._send(200 if res['ok'] else 400, json.dumps(res), 'application/json')
+        return True
     try:
         body = json.loads(handler.rfile.read(n).decode('utf-8') or '{}') if n else {}
     except ValueError:
