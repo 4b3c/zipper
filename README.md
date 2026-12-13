@@ -64,7 +64,7 @@ regenerates is gitignored, so it never looks like an edit.
 **There are no required folders.** The engine owns four things and makes them on first use:
 `Inbox/` (machine state, gitignored), the generated views in `Meta/` (gitignored), `Log/`
 (daily notes, whose `[[links]]` count as evidence of work) and `Metrics/metrics.csv`. A few
-commands write to conventional places — `Decisions/`, `Events/`, `Tasks/` — which appear when
+commands write to conventional places — `Events/`, `Tasks/` — which appear when
 used. Everything else is the owner's to arrange. `zipper init --starter` adds one suggested
 layout (Projects, Areas, Topics, People, Tasks, a schema, a few query pages); it is a
 starting point, not a contract.
@@ -125,7 +125,7 @@ python3 -m zipper <command>          # --help lists everything
 | `sync` | `[[links]]` in `Log/` move `last_touched` forward |
 | `today` / `touch <Note>` | Today's log note / bump `last_touched` by hand |
 | `metric` / `metrics` / `score` | Append a number / print trends / compute execution metrics |
-| `decide "<title>"` / `event "<summary>"` / `events` | Scaffold a decision / an event note / list event notes |
+| `event "<summary>"` / `events` | Scaffold an event note / list event notes |
 | `status` / `agenda` / `views` | Regenerate the snapshot / the agenda / the saved queries |
 | `hours …` | A timesheet ledger, pushed to Google Sheets |
 | `pass` | Pull what is due, and if anything's in the brief, have Claude do the pass; Discord only if something needs you |

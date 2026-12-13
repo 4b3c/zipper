@@ -43,11 +43,6 @@ def cmd_lint(a):
                 problems.append((name, 'debriefed event with no debriefed date'))
         elif d.get('event_uid') or d.get('event_start'):
             problems.append((name, 'event_uid/event_start on a non-event note'))
-        if d.get('type') == 'decision':
-            if d.get('status') not in ('open', 'settled', 'superseded', 'reversed'):
-                problems.append((name, 'decision status should be open/settled/superseded/reversed'))
-            if 'review' not in d:
-                problems.append((name, 'decision with no review date'))
         for k, allowed in ENUMS.items():
             if k in d and d[k] not in allowed:
                 problems.append((name, '%s="%s" not in %s' % (k, d[k], '/'.join(allowed))))

@@ -542,7 +542,7 @@ def _write_brief(q):
             # an answer, usually a decision: it belongs in the notes it settles.
             L += ['*The operator ticked these from the dashboard and said why. The reason '
                   'is theirs: carry it into every note it settles (a choice is a '
-                  '`zipper decide`), and fix anything it makes false.*', '']
+                  'sentence in its note), and fix anything it makes false.*', '']
         # Only the guides this pass needs: a scoop with no rows costs no reading.
         have = set(q.get('guides') or ())
         need = sorted({inputs.row_scoop(e) for e in rows} & have)

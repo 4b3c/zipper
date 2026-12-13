@@ -166,13 +166,6 @@ def build_views():
                key=lambda r: r[1]),
         empty='Nothing due.')
 
-    V['open_decisions'] = _view(
-        'Open decisions', ['Decision', 'Decided', 'Review', 'Confidence'],
-        [[_link(d['_title']), d.get('decided', ''), d.get('review', ''),
-          d.get('confidence', '')]
-         for d in notes if d.get('type') == 'decision' and d.get('status') == 'open'],
-        note='Open one and read *what would change my mind*. Has any of it happened?',
-        empty='No open decisions.')
 
     # -- ventures ------------------------------------------------------------
     ventures = sorted([d for d in projects if d.get('revenue_intent') == 'true'],
@@ -268,13 +261,6 @@ def build_views():
          if d.get('blocked_by') or d.get('open_loop') == 'true'],
         empty='No open loops.')
 
-    V['decisions_due'] = _view(
-        'Decisions coming due', ['Decision', 'Status', 'Decided', 'Review'],
-        sorted([[_link(d['_title']), d.get('status', ''), d.get('decided', ''),
-                 d.get('review', '')] for d in notes
-                if d.get('type') == 'decision' and d.get('review')],
-               key=lambda r: str(r[3])),
-        empty='No decisions on the books.')
 
     V['cad'] = _view(
         'Where the CAD actually goes', ['Project', 'Status', 'Stage'],
@@ -303,7 +289,7 @@ def build_views():
 # spec: this is the same grouping, minus the duplication between them.
 VIEW_PAGES = [
     ('now',       'Now',      'The one page to open in the morning.',
-     ['next_flagged', 'next_actions', 'reviews_due', 'open_decisions',
+     ['next_flagged', 'next_actions', 'reviews_due',
       'blocked', 'tasks_by_project']),
     ('ventures',  'Ventures', 'Building is measured here. Selling is not, yet.',
      ['scoreboard', 'all_built', 'graveyard']),
@@ -311,7 +297,7 @@ VIEW_PAGES = [
      ['classes', 'school_tasks', 'apps_by_status', 'apps_by_tier', 'apps_open']),
     ('drift',     'Drift',    'Different ways of going stale.',
      ['absent_from_logs', 'stale_notes', 'open_loops',
-      'decisions_due', 'cad', 'people']),
+      'cad', 'people']),
 ]
 
 def cmd_views(a):

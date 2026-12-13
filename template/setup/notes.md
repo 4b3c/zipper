@@ -10,7 +10,7 @@ sure. Common ones:
 - **A daily log** -- a line or two about what happened, which is what lets the zipper
   answer "what did I do last week?"
 - **People** -- context on the people who come up, so they don't have to re-explain
-- **Decisions** -- what they chose and why, so they can revisit it
+- **Decisions** -- what they chose and why, as a sentence in the note it's about
 - School classes, work, money, health, reading... whatever their life actually has in it
 
 If they want a head start, `zipper setup starter` adds a suggested layout -- folders for

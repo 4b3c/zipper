@@ -19,7 +19,7 @@ from . import core
 
 FIELDS = ('status', 'stage', 'revenue_to_date', 'paying_users', 'customers')
 # Dated records say what was true then; a task names its project on every line.
-DATED_TYPES = {'log', 'tasks', 'event', 'decision', 'view'}
+DATED_TYPES = {'log', 'tasks', 'event', 'view'}
 SKIP_DIRS = {'.git', '.obsidian', 'Inbox', 'Log', 'Metrics'}
 OK_ENV = 'ZIPPER_FANOUT_CHECKED'
 BLOCKED = 3          # the hook's signal; any other failure lets the commit through

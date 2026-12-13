@@ -24,7 +24,7 @@ COMMIT_HOOK = os.path.join(ROOT, 'hooks', 'turn_commit.py')
 # The starter layout's folders. None is required: the engine makes Inbox/, Meta/,
 # Log/ and Metrics/ when it first writes to them, and a vault is otherwise
 # whatever folders its owner wants.
-STARTER_DIRS = ('Projects', 'Areas', 'Topics', 'People', 'Tasks', 'Decisions', 'Events')
+STARTER_DIRS = ('Projects', 'Areas', 'Topics', 'People', 'Tasks', 'Events')
 
 
 # ---------------------------------------------------------------- the vault

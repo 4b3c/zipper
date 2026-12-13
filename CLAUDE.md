@@ -75,7 +75,7 @@ Dependencies are allowed where they earn their place; `requirements.txt` lists t
 
 **A vault is a folder of markdown files in a git repository, and nothing else is required.**
 No folder layout is assumed: code that reads a conventional folder (`Tasks/`, `Classes/`,
-`Decisions/`, `Events/`) must treat it as optional, and a command that writes to one creates
+`Events/`) must treat it as optional, and a command that writes to one creates
 it. The engine owns only `Inbox/` (machine state: regenerable, gitignored, may hold secret
 URLs), the four generated `Meta/` views (never hand-edit), `Log/` and `Metrics/`.
 

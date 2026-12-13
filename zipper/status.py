@@ -57,8 +57,6 @@ def cmd_status(a):
     L += ['']
 
     # reviews
-    # Decisions/ is not in SKIP_DIRS, so notes already covers it. A second
-    # explicit pass over DECDIR listed every decision twice.
     due = [(d['review'], p, d) for p, d in notes if d.get('review')]
     due.sort()
     L += ['', '## Reviews', '']
