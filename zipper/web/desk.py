@@ -404,6 +404,9 @@ def get(handler):
     if path == '/desk':
         from .desk_ui import page
         handler._send(200, page())
+    elif path == '/api/desk/stats':
+        from .desk_stats import html
+        handler._send(200, json.dumps({'html': html()}), 'application/json')
     elif path == '/api/desk/list':
         handler._send(200, json.dumps({'conversations': rows()}), 'application/json')
     elif path == '/api/desk/review':

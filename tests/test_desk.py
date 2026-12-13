@@ -358,5 +358,45 @@ class Blocks(unittest.TestCase):
             self.assertFalse(files._secret(name), name)
 
 
+class StatsTest(unittest.TestCase):
+    """The empty desk page's status panel (zipper/web/desk_stats.py)."""
+
+    def test_container_states_and_order(self):
+        from zipper.web import desk_stats
+        rows = desk_stats._parse_ps('web\tUp 2 days\timg\n'
+                                    'gifs\tUp 3 hours (unhealthy)\tg\n'
+                                    'old\tExited (137) 3 weeks ago\to\n'
+                                    'garbage line\n')
+        self.assertEqual([(n, s) for n, s, _ in rows],
+                         [('old', 'down'), ('gifs', 'warn'), ('web', 'ok')])
+
+    def test_no_host_socket_hides_containers(self):
+        from zipper.web import desk_stats
+        desk_stats._HOST.update(at=0.0, data=None)
+        with mock.patch('zipper.usage.read', return_value={'meters': [
+                {'label': 'session', 'pct': 91.0, 'resets': '2099-01-01T00:00:00+00:00'}]}):
+            h = desk_stats.html()
+        self.assertIn('session', h)
+        self.assertIn('class="hot"', h)
+        self.assertIn('resets ', h)
+        self.assertNotIn('Containers', h)
+        self.assertIn('schedule', h)
+
+    def test_host_that_hangs_is_cut_off(self):
+        """A daemon that never answers costs the page a timeout, not a hang."""
+        import socket, threading
+        from scoops.host import call
+        path = os.path.join(TMP, 'hang.sock')
+        srv = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
+        srv.bind(path); srv.listen(1)
+        threading.Thread(target=srv.accept, daemon=True).start()
+        with mock.patch('zipper.core.cfg', return_value=path):
+            t = time.time()
+            with self.assertRaises(OSError):
+                call('containers', timeout=0.3)
+        self.assertLess(time.time() - t, 3)
+        srv.close()
+
+
 if __name__ == '__main__':
     unittest.main()
