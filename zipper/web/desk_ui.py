@@ -224,10 +224,10 @@ async function poll(){
 }
 
 // ---- scrolling up: a long conversation is loaded from its end, a chunk at a time
-function edge(){
+function edge(note){
   const inner = $('#log .inner'); let e = inner.querySelector(':scope > .edge');
   if (!e) { e = document.createElement('div'); e.className = 'edge'; inner.prepend(e); }
-  e.textContent = S.start > 0 ? 'Scroll up for earlier messages' : 'Start of the conversation';
+  e.textContent = note || (S.start > 0 ? 'Scroll up for earlier messages' : 'Start of the conversation');
 }
 async function earlier(){
   if (!S.tid || S.loadingUp || !(S.start > 0)) return;
@@ -236,6 +236,8 @@ async function earlier(){
   try {
     const d = await api('/api/desk/log?t=' + encodeURIComponent(tid) + '&before=' + S.start);
     if (tid !== S.tid || d.start == null) return;
+    // The server always moves back; if it ever does not, stop rather than ask again forever.
+    if (d.start >= S.start) { S.start = 0; edge('Could not load earlier messages'); return; }
     const box = document.createElement('div'), st = new Stream(box);
     (d.items || []).forEach(it => st.add(it));
     st.settle();

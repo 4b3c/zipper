@@ -190,14 +190,42 @@ def _read(p, after):
 
 
 def _earlier(p, before):
-    """The chunk of whole lines that ends at `before`, which is a line start."""
+    """The chunk of whole lines that ends at `before`, which is a line start.
+
+    Always moves back. Normally the chunk is up to `TAIL_BYTES` of whole lines;
+    but one line can be longer than that (a big tool result reaches 3 MB), and
+    then the window holds no line start at all. In that case the chunk is that
+    one line, found by searching back for the newline before it, however far.
+    """
     before = max(0, min(int(before), os.path.getsize(p)))
+    if before == 0:
+        return {'items': [], 'start': 0}
     start = max(0, before - TAIL_BYTES)
     with open(p, 'rb') as fh:
         fh.seek(start)
         raw = fh.read(before - start)
-    first = raw.find(b'\n') + 1 if start > 0 else 0
-    return {'items': _parse(raw[first:].split(b'\n')), 'start': start + first}
+        # The window's last byte ends the line before `before`; a line start
+        # inside the window is a newline anywhere earlier than that.
+        nl = raw.find(b'\n', 0, len(raw) - 1) if start > 0 else -1
+        if start == 0 or nl >= 0:
+            first = 0 if start == 0 else nl + 1
+            return {'items': _parse(raw[first:].split(b'\n')), 'start': start + first}
+        line_start = _line_start(fh, start)
+        fh.seek(line_start)
+        line = fh.read(before - line_start)
+    return {'items': _parse([line]), 'start': line_start}
+
+
+def _line_start(fh, pos, step=1 << 16):
+    """Where the line holding byte `pos` begins: just after the newline before it."""
+    while pos > 0:
+        lo = max(0, pos - step)
+        fh.seek(lo)
+        i = fh.read(pos - lo).rfind(b'\n')
+        if i >= 0:
+            return lo + i + 1
+        pos = lo
+    return 0
 
 
 def review(slug, rnd='', after=-1):
