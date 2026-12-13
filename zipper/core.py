@@ -155,6 +155,24 @@ def write_note(p, pairs, body):
     with open(p, 'w', encoding='utf-8') as fh:
         fh.write(dump_fm(pairs, body))
 
+def class_notes():
+    """Two maps over every `type: class` note, wherever it lives (`School/`, an
+    archived term): course code -> note title, and note title -> Canvas course id.
+    Found by type, not folder, because the owner moves notes. Nothing guessed: a
+    class note missing a field simply gets no entry for it."""
+    by_code, course_of = {}, {}
+    for p in iter_notes():
+        fm = dict(read_note(p)[0])
+        if fm.get('type') != 'class':
+            continue
+        title = title_of(p)
+        if fm.get('code'):
+            by_code[str(fm['code']).strip()] = title
+        if fm.get('canvas_course_id'):
+            course_of[title] = str(fm['canvas_course_id']).strip()
+    return by_code, course_of
+
+
 def title_of(p):
     return os.path.splitext(os.path.basename(p))[0]
 

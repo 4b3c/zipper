@@ -64,26 +64,9 @@ def work_items():
 
 
 def class_notes():
-    """Two maps over the class notes: code -> note title, and note title -> course id.
-
-    Both mappings already exist as the `code:` and `canvas_course_id:` fields, so
-    the note a course's work belongs to -- and the Canvas course a task about a
-    class points at -- are derivable rather than hand-maintained twice. Nothing
-    guesses: a course note missing either field simply gets no link.
-    """
-    by_code, course_of = {}, {}
-    # Every `type: class` note, wherever it lives (`School/`, an archived term).
-    for p in core.iter_notes():
-        fm = dict(core.read_note(p)[0])
-        if fm.get('type') != 'class':
-            continue
-        title = core.title_of(p)
-        if fm.get('code'):
-            by_code[str(fm['code']).strip()] = title
-        if fm.get('canvas_course_id'):
-            course_of[title] = str(fm['canvas_course_id']).strip()
-    return by_code, course_of
-
+    """code -> class note title, and class note title -> Canvas course id.
+    One implementation, in core, shared with the Canvas scoop's row links."""
+    return core.class_notes()
 
 def outstanding():
     return [w for w in work_items()

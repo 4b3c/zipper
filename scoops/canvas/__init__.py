@@ -11,7 +11,7 @@ One subject, two ways in, joined here and nowhere else:
 So a calendar row for an assignment knows whether it's done, and a work item knows
 its course's note. Storage and cross-offs live in `zipper.canvas`.
 """
-import argparse, datetime, glob, os
+import argparse, datetime, os
 
 from zipper import canvas as lib, core, ics
 from zipper.scoops import OWNER, as_list, blob_fetched, event_row, read_calendar
@@ -76,15 +76,9 @@ def timeline(first, last):
 
 
 def _class_notes():
-    """course code -> the `Classes/` note for it. Nothing guessed: a class note
-    without `code:` gets no link."""
-    out = {}
-    for p in glob.glob(os.path.join(core.VAULT, 'Classes', '*.md')):
-        fm = dict(core.read_note(p)[0])
-        if fm.get('code'):
-            out[str(fm['code']).strip()] = core.title_of(p)
-    return out
-
+    """course code -> the class note for it, wherever it lives (core.class_notes).
+    Nothing guessed: a class note without `code:` gets no link."""
+    return core.class_notes()[0]
 
 def work():
     cls = _class_notes()
