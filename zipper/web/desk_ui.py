@@ -36,7 +36,7 @@ button:hover{border-color:var(--dim)}
 #top{padding:10px 18px;border-bottom:1px solid var(--line);display:flex;gap:10px;align-items:center;min-height:46px}
 #top .title{flex:1;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 #top .state{font-size:13px;color:var(--dim)}
-#log{flex:1;overflow-y:auto;padding:16px 18px 24px}
+#log{flex:1;overflow-y:auto;padding:16px 18px 24px;overflow-anchor:none}
 #log .inner{max-width:860px;margin:0 auto}
 .msg{margin:14px 0}
 .msg.user{background:var(--me);border-radius:10px;padding:8px 12px;white-space:pre-wrap;word-wrap:break-word}
@@ -213,6 +213,12 @@ async function poll(){
     if (S.offset < 0) { S.stream.reset(); REVIEWS.length = 0; }
     d.items.forEach(it => S.stream.add(it));
     S.offset = d.offset;
+    if (d.start != null && S.start == null) {
+      S.start = d.start; edge();
+      // The tail can be mostly tool output that draws next to nothing, leaving
+      // nothing to scroll and so no scroll event: fill the view from here.
+      if ($('#log').scrollTop < 300) setTimeout(earlier, 0);
+    }
     S.pending.forEach(p => $('#log .inner').appendChild(p.el));
     if (stick && (d.items.length || S.pending.length)) $('#log').scrollTop = 1e9;
     S.running = d.running;
@@ -222,8 +228,41 @@ async function poll(){
   } catch (e) {} finally { S.busy = false; }
 }
 
+// ---- scrolling up: a long conversation is loaded from its end, a chunk at a time
+function edge(note){
+  const inner = $('#log .inner'); let e = inner.querySelector(':scope > .edge');
+  if (!e) { e = document.createElement('div'); e.className = 'edge'; inner.prepend(e); }
+  e.textContent = note || (S.start > 0 ? 'Scroll up for earlier messages' : 'Start of the conversation');
+}
+// `#log` has `overflow-anchor: none`: earlier() keeps the reader's place itself,
+// and the browser's own anchoring on top of that moved the page twice as far.
+async function earlier(){
+  if (!S.tid || S.loadingUp || !(S.start > 0)) return;
+  if (Date.now() - (S.upFailed || 0) < 5000) return;     // a failed load waits before trying again
+  S.loadingUp = true;
+  let ok = false;
+  const tid = S.tid, log = $('#log'), inner = $('#log .inner');
+  try {
+    const d = await api('/api/desk/log?t=' + encodeURIComponent(tid) + '&before=' + S.start);
+    if (tid !== S.tid || d.start == null) return;
+    // The server always moves back; if it ever does not, stop rather than ask again forever.
+    if (d.start >= S.start) { S.start = 0; edge('Could not load earlier messages'); return; }
+    const box = document.createElement('div'), st = new Stream(box);
+    (d.items || []).forEach(it => st.add(it));
+    st.settle();
+    const h = log.scrollHeight, first = inner.querySelector(':scope > .edge');
+    const at = first ? first.nextSibling : inner.firstChild;   // fixed once, so order holds
+    while (box.firstChild) inner.insertBefore(box.firstChild, at);
+    log.scrollTop += log.scrollHeight - h;
+    S.start = d.start; edge(); ok = true;
+  } catch (e) { S.upFailed = Date.now(); } finally { S.loadingUp = false; }
+  // A chunk of nothing but tool noise draws nothing; keep going until something shows.
+  if (ok && S.tid === tid && log.scrollTop < 300 && S.start > 0) earlier();
+}
+$('#log').addEventListener('scroll', () => { if ($('#log').scrollTop < 300) earlier(); }, {passive: true});
+
 function openConv(tid){
-  S.tid = tid; S.sendErr = ''; S.offset = -1; S.tools = {}; S.pending = []; REVIEWS.length = 0;
+  S.tid = tid; S.sendErr = ''; S.offset = -1; S.start = null; S.tools = {}; S.pending = []; REVIEWS.length = 0;
   if (S.stream) S.stream.group = null;
   document.body.classList.remove('lists');
   $('#log .inner').innerHTML = tid ? '' : '<div class="empty">A new conversation opens its Discord thread silently when you send.</div>';
