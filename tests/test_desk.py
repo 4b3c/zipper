@@ -366,9 +366,13 @@ class StatsTest(unittest.TestCase):
         rows = desk_stats._parse_ps('web\tUp 2 days\timg\n'
                                     'gifs\tUp 3 hours (unhealthy)\tg\n'
                                     'old\tExited (137) 3 weeks ago\to\n'
+                                    'crash\tExited (1) 2 hours ago\tc\n'
+                                    'loop\tRestarting (1) 5 seconds ago\tl\n'
                                     'garbage line\n')
         self.assertEqual([(n, s) for n, s, _ in rows],
-                         [('old', 'down'), ('gifs', 'warn'), ('web', 'ok')])
+                         [('crash', 'down'), ('gifs', 'warn'), ('loop', 'warn'),
+                          ('web', 'ok'), ('old', 'off')])
+        self.assertEqual(rows[-1][2], 'Stopped 3 weeks ago')
 
     def test_no_host_socket_hides_containers(self):
         from zipper.web import desk_stats
