@@ -15,23 +15,25 @@ first line as the summary. This script runs before the chat script and, inside i
 """
 
 STREAM_CSS = r"""
-.blk{margin:6px 0;font-size:13px;color:var(--dim)}
-.blk > summary{cursor:pointer;list-style:none;padding:3px 0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.blk{margin:8px 0;font-size:13.5px;color:var(--dim);border:1px solid var(--line);border-radius:8px;background:var(--card);padding:0 12px}
+.blk > summary{cursor:pointer;list-style:none;padding:7px 0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .blk > summary::-webkit-details-marker{display:none}
-.blk > summary::before{content:'▸ ';display:inline-block;width:1em}
-.blk[open] > summary::before{content:'▾ '}
+.blk > summary::before{content:'›';display:inline-block;width:1.1em;font-weight:700;color:var(--dim);transition:transform .12s}
+.blk[open] > summary::before{transform:rotate(90deg)}
+.blk > summary:hover b{text-decoration:underline;text-decoration-color:var(--line)}
 .blk > summary b{color:var(--fg);font-weight:600}
+.blk.err{border-color:color-mix(in srgb,var(--warn) 45%,var(--line))}
 .blk.err > summary b,.blk .bad{color:var(--warn)}
 .blk .good{color:var(--ok)}
 .blk .live{color:var(--ok)}
-.blk > .body{border-left:2px solid var(--line);margin:2px 0 6px 5px;padding:2px 0 2px 12px}
-.blk.review,.blk.tests{border:1px solid var(--line);border-radius:8px;padding:4px 10px;background:var(--card)}
-.blk.review > .body,.blk.tests > .body{border-left:0;margin-left:0;padding-left:0}
+.blk > .body{border-top:1px solid var(--line);padding:6px 0 8px}
+.blk > .body > .tool{padding:2px 0}
 .blk.review .tester{max-height:70vh;overflow-y:auto}
 .blk.review .tester .msg{font-size:14px;color:var(--fg)}
 .blk.review .detail{white-space:pre-wrap;font:12px/1.45 ui-monospace,SFMono-Regular,Menlo,monospace;color:var(--fg)}
-.blk.sys{margin:14px 0}
+.blk.sys{box-shadow:inset 3px 0 0 var(--dim)}
 .blk.sys > .body{color:var(--fg);font-size:14px}
+.edge{text-align:center;color:var(--dim);font-size:12px;padding:6px 0 2px}
 """
 
 STREAM_JS = r"""
@@ -142,6 +144,17 @@ class Stream {
     if (t.group) this.summarize(t.group);
     if (t.tests) this.testsDone(t.tests, it);
     if (t.review) startReview(t.review, it.text, it.error);
+  }
+  // A chunk drawn from further back can end on a tool whose result was in the
+  // next chunk (already on the page). Mark them done so nothing says "running".
+  settle(){
+    Object.values(this.tools).forEach(t => {
+      if (t.done) return;
+      t.done = true;
+      if (t.group) this.summarize(t.group);
+      if (t.tests) { const st = t.tests.querySelector('.st'); st.className = 'st'; st.textContent = 'finished'; }
+      if (t.review) { const st = t.review.querySelector('.st'); st.className = 'st'; st.textContent = 'see below'; }
+    });
   }
   summarize(g){
     const n = {}; let running = null, err = 0;

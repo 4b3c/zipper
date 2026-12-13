@@ -139,42 +139,65 @@ def _items(row):
     return out
 
 
-def log(tid, after=-1):
-    """New transcript items since byte offset `after` (-1: the recent tail).
+def log(tid, after=-1, before=None):
+    """Transcript items for the page.
 
-    Read by byte offset, and only up to the last complete line, because Claude
-    Code is appending to this file while the page polls it: a half-written line
-    is left for the next poll rather than parsed and lost.
+    `after` (byte offset) is the poll: what was appended since. -1 is the first
+    load, the recent tail. `before` is scrolling up: the chunk that ends where
+    the page's earliest item starts. Every answer says where its first whole
+    line starts (`start`), which is the next `before`; 0 means the top.
+
+    Read by byte offset, and only whole lines, because Claude Code is appending
+    to this file while the page polls it: a half-written line is left for the
+    next poll rather than parsed and lost.
     """
     p = _path(tid)
-    res = {'items': [], 'offset': 0, 'running': convhead.turn_running(str(tid)),
+    res = {'items': [], 'offset': 0, 'start': 0, 'running': convhead.turn_running(str(tid)),
            'error': (conversations.load().get(str(tid)) or {}).get('desk_error') or ''}
     if p:
-        res.update(_read(p, after))
+        res.update(_earlier(p, before) if before is not None else _read(p, after))
     return res
 
 
+def _parse(lines):
+    out = []
+    for ln in lines:
+        try:
+            out.extend(_items(json.loads(ln.decode('utf-8', 'replace'))))
+        except ValueError:
+            continue
+    return out
+
+
 def _read(p, after):
-    res = {'items': [], 'offset': 0}
+    res = {'items': [], 'offset': 0, 'start': 0}
     size = os.path.getsize(p)
     start = after if 0 <= after <= size else max(0, size - TAIL_BYTES)
     with open(p, 'rb') as fh:
         fh.seek(start)
         raw = fh.read(size - start)
-    end = raw.rfind(b'\n')
-    if end < 0:
-        res['offset'] = start
-        return res
-    lines = raw[:end + 1].split(b'\n')
+    first = 0
     if after < 0 and start > 0:
-        lines = lines[1:]               # the seek landed mid-line
-    for ln in lines:
-        try:
-            res['items'].extend(_items(json.loads(ln.decode('utf-8', 'replace'))))
-        except ValueError:
-            continue
+        first = raw.find(b'\n') + 1        # the seek landed mid-line
+    end = raw.rfind(b'\n')
+    res['start'] = start + first
+    if end < first:
+        res['offset'] = start + first if after < 0 else start
+        return res
+    res['items'] = _parse(raw[first:end + 1].split(b'\n'))
     res['offset'] = start + end + 1
     return res
+
+
+def _earlier(p, before):
+    """The chunk of whole lines that ends at `before`, which is a line start."""
+    before = max(0, min(int(before), os.path.getsize(p)))
+    start = max(0, before - TAIL_BYTES)
+    with open(p, 'rb') as fh:
+        fh.seek(start)
+        raw = fh.read(before - start)
+    first = raw.find(b'\n') + 1 if start > 0 else 0
+    return {'items': _parse(raw[first:].split(b'\n')), 'start': start + first}
 
 
 def review(slug, rnd='', after=-1):
@@ -369,7 +392,11 @@ def get(handler):
             after = int((q.get('after') or ['-1'])[0])
         except ValueError:
             after = -1
-        handler._send(200, json.dumps(log(tid, after) if tid else {'items': []}),
+        try:
+            before = int(q['before'][0]) if q.get('before') else None
+        except ValueError:
+            before = None
+        handler._send(200, json.dumps(log(tid, after, before) if tid else {'items': []}),
                       'application/json')
     else:
         return False

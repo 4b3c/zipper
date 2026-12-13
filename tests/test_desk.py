@@ -82,6 +82,23 @@ class Transcript(unittest.TestCase):
             self.assertEqual([i['text'] for i in more['items']], ['Done.'])
 
 
+    def test_scrolling_up_walks_back_to_the_top(self):
+        path = os.path.join(TMP, 'long.jsonl')
+        with open(path, 'w') as fh:
+            for n in range(300):
+                fh.write(json.dumps({'type': 'user', 'message': {'content': 'msg %03d ' % n + 'x' * 200}}) + '\n')
+        with mock.patch.object(desk, '_path', return_value=path), \
+                mock.patch.object(desk, 'TAIL_BYTES', 10_000):
+            r = desk.log('t6', -1)
+            got = [i['text'][:7] for i in r['items']]
+            start = r['start']
+            while start > 0:
+                e = desk.log('t6', before=start)
+                self.assertLess(e['start'], start)
+                got = [i['text'][:7] for i in e['items']] + got
+                start = e['start']
+        self.assertEqual(got, ['msg %03d' % n for n in range(300)])     # every line, once, in order
+
 class Hook(unittest.TestCase):
     """hooks/forward_reply.py: silent at the desk, a ping once he has left."""
 

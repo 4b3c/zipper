@@ -213,6 +213,7 @@ async function poll(){
     if (S.offset < 0) { S.stream.reset(); REVIEWS.length = 0; }
     d.items.forEach(it => S.stream.add(it));
     S.offset = d.offset;
+    if (d.start != null && S.start == null) { S.start = d.start; edge(); }
     S.pending.forEach(p => $('#log .inner').appendChild(p.el));
     if (stick && (d.items.length || S.pending.length)) $('#log').scrollTop = 1e9;
     S.running = d.running;
@@ -222,8 +223,35 @@ async function poll(){
   } catch (e) {} finally { S.busy = false; }
 }
 
+// ---- scrolling up: a long conversation is loaded from its end, a chunk at a time
+function edge(){
+  const inner = $('#log .inner'); let e = inner.querySelector(':scope > .edge');
+  if (!e) { e = document.createElement('div'); e.className = 'edge'; inner.prepend(e); }
+  e.textContent = S.start > 0 ? 'Scroll up for earlier messages' : 'Start of the conversation';
+}
+async function earlier(){
+  if (!S.tid || S.loadingUp || !(S.start > 0)) return;
+  S.loadingUp = true;
+  const tid = S.tid, log = $('#log'), inner = $('#log .inner');
+  try {
+    const d = await api('/api/desk/log?t=' + encodeURIComponent(tid) + '&before=' + S.start);
+    if (tid !== S.tid || d.start == null) return;
+    const box = document.createElement('div'), st = new Stream(box);
+    (d.items || []).forEach(it => st.add(it));
+    st.settle();
+    const h = log.scrollHeight, first = inner.querySelector(':scope > .edge');
+    const at = first ? first.nextSibling : inner.firstChild;   // fixed once, so order holds
+    while (box.firstChild) inner.insertBefore(box.firstChild, at);
+    log.scrollTop += log.scrollHeight - h;
+    S.start = d.start; edge();
+  } catch (e) {} finally { S.loadingUp = false; }
+  // A chunk of nothing but tool noise draws nothing; keep going until something shows.
+  if (S.tid === tid && log.scrollTop < 300 && S.start > 0) earlier();
+}
+$('#log').addEventListener('scroll', () => { if ($('#log').scrollTop < 300) earlier(); }, {passive: true});
+
 function openConv(tid){
-  S.tid = tid; S.sendErr = ''; S.offset = -1; S.tools = {}; S.pending = []; REVIEWS.length = 0;
+  S.tid = tid; S.sendErr = ''; S.offset = -1; S.start = null; S.tools = {}; S.pending = []; REVIEWS.length = 0;
   if (S.stream) S.stream.group = null;
   document.body.classList.remove('lists');
   $('#log .inner').innerHTML = tid ? '' : '<div class="empty">A new conversation opens its Discord thread silently when you send.</div>';
