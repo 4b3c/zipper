@@ -176,10 +176,19 @@ def _parse_ps(output):
             continue
         name, status = parts[0], parts[1]
         low = status.lower()
-        state = ('down' if not low.startswith('up') else
-                 'warn' if 'unhealthy' in low or 'restarting' in low else 'ok')
-        rows.append((name, state, status))
-    rows.sort(key=lambda r: ({'down': 0, 'warn': 1, 'ok': 2}[r[1]], r[0]))
+        if low.startswith('up'):
+            state = 'warn' if 'unhealthy' in low else 'ok'
+        elif low.startswith('restarting'):
+            state = 'warn'
+        else:
+            # `docker stop` ends a container with 0, 143 (SIGTERM) or 137 (killed
+            # after the grace period): someone turned it off. Any other code is
+            # a crash, and that is what red is for.
+            m = re.match(r'exited \((\d+)\)', low)
+            state = 'off' if m and m.group(1) in ('0', '137', '143') else 'down'
+        rows.append((name, state, re.sub(r'^Exited \(\d+\)', 'Stopped', status)
+                     if state == 'off' else status))
+    rows.sort(key=lambda r: ({'down': 0, 'warn': 1, 'ok': 2, 'off': 3}[r[1]], r[0]))
     return rows
 
 
@@ -235,9 +244,11 @@ def html():
     out.append('<section><h4>Services</h4>%s</section>' % svc)
     if 'rows' in c:
         n_ok = sum(1 for r in c['rows'] if r[1] == 'ok')
-        out.append('<section class="wide"><h4>Containers <span>%d of %d up</span></h4>'
+        n_off = sum(1 for r in c['rows'] if r[1] == 'off')
+        out.append('<section class="wide"><h4>Containers <span>%d of %d up%s</span></h4>'
                    '<div class="st-cols">%s</div></section>'
-                   % (n_ok, len(c['rows']), ''.join(row(*r) for r in c['rows'])))
+                   % (n_ok, len(c['rows']) - n_off,
+                      ' &middot; %d stopped' % n_off if n_off else '', ''.join(row(*r) for r in c['rows'])))
     elif not str(c.get('error', '')).startswith('no host connection'):
         out.append('<section class="wide"><h4>Containers</h4><p class="st-sub">host: %s</p>'
                    '</section>' % esc(c['error']))
@@ -263,5 +274,5 @@ CSS = r"""
 .st-r span{flex:none}
 .st-r em{font-style:normal;color:var(--dim);font-size:12px;margin-left:auto;text-align:right;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .dot{width:8px;height:8px;border-radius:50%;flex:none;background:var(--dim)}
-.dot.ok{background:var(--ok)}.dot.warn{background:var(--warn)}.dot.down{background:#c0392b}
+.dot.ok{background:var(--ok)}.dot.warn{background:var(--warn)}.dot.down{background:#c0392b}.dot.off{background:none;border:1.5px solid var(--dim)}
 """
