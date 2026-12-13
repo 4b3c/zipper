@@ -81,22 +81,43 @@ function esc(s){return String(s).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt
 
 // Markdown, small: fences, inline marks, headings, lists and tasks, tables,
 // quotes, rules, links, [[wikilinks]], and images relative to `opt.base` (a
-// file's folder). Escaped first, so neither a transcript nor a note can inject
-// markup; every attribute below is built from escaped text.
+// file's folder).
+//
+// **No rule ever sees another rule's output.** The text is escaped first, and
+// every element a rule builds is swapped for a placeholder token at once, so a
+// later rule cannot find a URL inside an attribute an earlier one wrote and
+// split it open (a note's image alt text became an onerror handler that way).
+// An attribute value must come from plain escaped text: a capture holding a
+// token is refused, and NUL, the token marker, is stripped from the input.
+// Only http(s) URLs become links or remote images.
 function md(src, opt){
   opt = opt || {};
   const raw = (root, path) => '/api/files/raw?root=' + encodeURIComponent(root) + '&path=' + encodeURIComponent(path);
   const join = (dir, rel) => { const out = []; (dir ? dir.split('/') : []).concat(rel.split('/')).forEach(p => { if (p === '..') out.pop(); else if (p && p !== '.') out.push(p); }); return out.join('/'); };
-  const inl = t => esc(t)
-    .replace(/`([^`]+)`/g, (m, c) => /^(~?\/|[\w.-]+\/)[^\s]*\.\w{1,6}(:\d+)?$|^\/[\w./ -]+$/.test(c) ? '<code class="path" data-p="' + c + '">' + c + '</code>' : '<code>' + c + '</code>')
-    .replace(/!\[\[([^\]|]+)(\|[^\]]*)?\]\]/g, '<a class="wiki" data-wiki="$1">$1</a>')
-    .replace(/\[\[([^\]|]+)\|([^\]]+)\]\]/g, '<a class="wiki" data-wiki="$1">$2</a>')
-    .replace(/\[\[([^\]]+)\]\]/g, '<a class="wiki" data-wiki="$1">$1</a>')
-    .replace(/!\[([^\]]*)\]\(([^)\s]+)\)/g, (m, alt, u) => /^https?:/.test(u) ? '<img src="' + u + '" alt="' + alt + '">' : (opt.root ? '<img src="' + esc(raw(opt.root, join(opt.base || '', u.replace(/&amp;/g, '&')))) + '" alt="' + alt + '">' : m))
-    .replace(/\*\*([^*]+)\*\*/g, '<b>$1</b>')
-    .replace(/(^|[^*\w])\*([^*\s][^*]*)\*/g, '$1<i>$2</i>')
-    .replace(/\[([^\]]+)\]\((https?:[^)\s]+)\)/g, '<a href="$2" target="_blank" rel="noopener">$1</a>')
-    .replace(/(^|[\s(])(https?:\/\/[^\s<)]+)/g, '$1<a href="$2" target="_blank" rel="noopener">$2</a>');
+  const unesc = t => t.replace(/&amp;/g, '&').replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&quot;/g, '"').replace(/&#39;/g, "'");
+  const inl = t => {
+    const toks = [];
+    const put = h => '\u0000' + (toks.push(h) - 1) + '\u0000';
+    const clean = v => !/\u0000/.test(v);
+    let s = esc(String(t).replace(/\u0000/g, ''));
+    s = s.replace(/`([^`\u0000]+)`/g, (m, c) => put(/^(~?\/|[\w.-]+\/)[^\s]*\.\w{1,6}(:\d+)?$|^\/[\w./ -]+$/.test(c)
+          ? '<code class="path" data-p="' + c + '">' + c + '</code>' : '<code>' + c + '</code>'));
+    s = s.replace(/!\[\[([^\]|\u0000]+)(\|[^\]\u0000]*)?\]\]/g, (m, n) => put('<a class="wiki" data-wiki="' + n + '">' + n + '</a>'));
+    s = s.replace(/!\[([^\]]*)\]\(([^)\s\u0000]+)\)/g, (m, alt, u) => {
+      if (!clean(alt)) return m;
+      if (/^https?:\/\//.test(u)) return put('<img src="' + u + '" alt="' + alt + '">');
+      if (opt.root && !/^[a-z]+:/i.test(u)) return put('<img src="' + esc(raw(opt.root, join(opt.base || '', unesc(u)))) + '" alt="' + alt + '">');
+      return m;
+    });
+    s = s.replace(/\[\[([^\]|\u0000]+)\|([^\]]+)\]\]/g, (m, n, label) => put('<a class="wiki" data-wiki="' + n + '">' + label + '</a>'));
+    s = s.replace(/\[\[([^\]\u0000]+)\]\]/g, (m, n) => put('<a class="wiki" data-wiki="' + n + '">' + n + '</a>'));
+    s = s.replace(/\[([^\]]+)\]\((https?:\/\/[^)\s\u0000]+)\)/g, (m, label, u) => put('<a href="' + u + '" target="_blank" rel="noopener">' + label + '</a>'));
+    s = s.replace(/(^|[\s(])(https?:\/\/[^\s<)\u0000]+)/g, (m, pre, u) => pre + put('<a href="' + u + '" target="_blank" rel="noopener">' + u + '</a>'));
+    s = s.replace(/\*\*([^*]+)\*\*/g, '<b>$1</b>').replace(/(^|[^*\w])\*([^*\s][^*]*)\*/g, '$1<i>$2</i>');
+    // Restore innermost-last: a link's label may hold an earlier token (`code` in a link).
+    for (let n = 0; n < 4 && /\u0000/.test(s); n++) s = s.replace(/\u0000(\d+)\u0000/g, (m, i) => toks[+i]);
+    return s.replace(/\u0000/g, '');
+  };
   const cells = l => l.trim().replace(/^\||\|$/g, '').split('|').map(c => c.trim());
   const out = []; const parts = String(src).split(/^```[^\n]*\n?/m);
   parts.forEach((chunk, i) => {

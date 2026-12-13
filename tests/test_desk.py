@@ -191,5 +191,60 @@ class Attachments(unittest.TestCase):
             desk.upload('x.png', b'0' * (desk.UPLOAD_MAX + 1))
 
 
+class Markdown(unittest.TestCase):
+    """desk_ui.md(): no input can produce an attribute it did not intend.
+
+    Runs the page's own renderer under node and parses what it returns. Skipped
+    where node is missing (CI has it)."""
+
+    PAYLOADS = [
+        "![see https://x/onerror=document.title='PWNED1'//](https://127.0.0.1:1/a.png)",
+        "[x](https://a/(https://b/onmouseover=document.title='PWNED2'//)",
+        "![[x\" onerror=alert(1) y]] [[a|https://x/\" onclick=alert(1)//]]",
+        "![https://a/ [[b]] `c`](rel.png) [`/zipper/x.md`](https://ok/) https://x/\"onload=1",
+        "**bold https://x/\"onfocus=1** *it* <img src=x onerror=alert(1)> \u0000 1 \u0000",
+        "| a | b |\n|---|---|\n| ![https://q/ onerror=1](https://z/) | [[c]] |",
+        "[js](javascript:alert(1)) ![d](data:text/html,x)",
+    ]
+
+    def render(self, text, opt=None):
+        import shutil as sh, subprocess
+        node = sh.which('node')
+        if not node:
+            self.skipTest('node not installed')
+        from zipper.web import desk_ui
+        js = desk_ui.MD + '\nprocess.stdout.write(md(%s, %s));' % (json.dumps(text), json.dumps(opt or {}))
+        return subprocess.run([node, '-e', js], capture_output=True, text=True, check=True).stdout
+
+    def test_no_handler_or_script_url_survives(self):
+        from html.parser import HTMLParser
+        bad = []
+
+        class P(HTMLParser):
+            def handle_starttag(self, tag, attrs):
+                for k, v in attrs:
+                    if k.startswith('on') or k not in ('src', 'alt', 'href', 'target', 'rel', 'class',
+                                                       'data-p', 'data-wiki', 'style'):
+                        bad.append((tag, k, v))
+                    if k in ('href', 'src') and not (v or '').startswith(('http://', 'https://', '/api/files/raw')):
+                        bad.append((tag, k, v))
+                if tag in ('script', 'iframe', 'object', 'embed'):
+                    bad.append((tag, '', ''))
+        for text in self.PAYLOADS:
+            for opt in (None, {'root': 'vault', 'base': 'Projects'}):
+                out = self.render(text, opt)
+                P().feed(out)
+                self.assertEqual(bad, [], '%r -> %s' % (text, out))
+
+    def test_ordinary_markdown_still_renders(self):
+        out = self.render('See [docs](https://a.b/c) and `zipper/web/desk.py` and [[Pantry|the app]] **now**')
+        self.assertIn('<a href="https://a.b/c" target="_blank" rel="noopener">docs</a>', out)
+        self.assertIn('<code class="path" data-p="zipper/web/desk.py">', out)
+        self.assertIn('<a class="wiki" data-wiki="Pantry">the app</a>', out)
+        self.assertIn('<b>now</b>', out)
+        img = self.render('![c](chart.png)', {'root': 'vault', 'base': 'Projects/Demo'})
+        self.assertIn('/api/files/raw?root=vault&amp;path=Projects%2FDemo%2Fchart.png', img)
+
+
 if __name__ == '__main__':
     unittest.main()
