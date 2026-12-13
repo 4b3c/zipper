@@ -329,6 +329,12 @@ tmux pane is involved, so the pane/thread coupling in HISTORY.md (2026-09-17) st
 - **Pasted or dropped files** are uploaded to the attachments folder and added to the message
   as `attached file saved here: <path>`, the line Discord attachments use; the mirror posts
   them to the thread as files.
+- **The empty page** (a new conversation) shows the status the dashboard's zipper card does
+  and more (`desk_stats.py`, `/api/desk/stats`, every 30 s while empty): plan usage with
+  reset times, cpu/memory/disk, this zipper's own processes (the children `zipper run` would
+  start, found in `/proc`, plus the schedule's last job), and through the host daemon's
+  silent `containers` and `service.status` reads every container and host service. Host
+  answers are cached 30 s and cut off after 4 s; without a host socket the section is absent.
 - **Files** (`zipper/web/files.py`, UI in `desk_files_ui.py`): read only, three roots (vault,
   this checkout, attachments), every path resolved and kept inside its root. Markdown renders
   with tables and `[[wikilinks]]`; images, PDFs, audio and video show inline. Raw bytes go out

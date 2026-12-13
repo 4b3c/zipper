@@ -7,6 +7,7 @@ first and then adds the few marks it understands.
 """
 from .desk_files_ui import FILES_CSS, FILES_JS
 from .desk_stream_ui import STREAM_CSS, STREAM_JS
+from .desk_stats import CSS as STATS_CSS
 
 CSS = r"""
 :root{--bg:#fbfaf8;--fg:#1c1a17;--dim:#6d675e;--line:#e2ded6;--card:#fff;--accent:#8c1d40;--warn:#b3541e;--ok:#3f6f4a;--me:#f1ece4}
@@ -74,7 +75,7 @@ code.path{cursor:pointer;text-decoration:underline dotted var(--dim)}
 #box{width:100%;resize:none;font:inherit;color:var(--fg);background:var(--card);border:1px solid var(--line);border-radius:10px;padding:9px 12px;max-height:40vh;min-height:42px;display:block}
 #box:focus{outline:none;border-color:var(--dim)}
 #compose.drop #box{border-color:var(--accent);border-style:dashed}
-.empty{color:var(--dim);text-align:center;margin-top:20vh}
+.empty{color:var(--dim);text-align:center;margin-top:12vh}
 #menu{display:none}
 @media(max-width:760px){#side{display:none}body.lists #side{display:flex;width:100%}body.lists #main{display:none}#menu{display:inline-block}}
 """
@@ -265,10 +266,18 @@ function openConv(tid){
   S.tid = tid; S.sendErr = ''; S.offset = -1; S.start = null; S.tools = {}; S.pending = []; REVIEWS.length = 0;
   if (S.stream) S.stream.group = null;
   document.body.classList.remove('lists');
-  $('#log .inner').innerHTML = tid ? '' : '<div class="empty">A new conversation opens its Discord thread silently when you send.</div>';
+  $('#log .inner').innerHTML = tid ? '' : '<div class="empty">A new conversation opens its Discord thread silently when you send.<div id="stats"></div></div>';
+  if (!tid) stats();
   $('#err').textContent = ''; $('#stop').style.display = 'none'; $('#top .state').textContent = '';
   loadList(); poll(); beat(); $('#box').focus();
 }
+
+// ---- the empty page: plan usage, the box and its services (desk_stats.py)
+async function stats(){
+  const el = $('#stats'); if (!el || S.tid) return;
+  try { const d = await (await fetch('/api/desk/stats')).json(); if ($('#stats') === el) el.innerHTML = d.html || ''; } catch (e) {}
+}
+setInterval(() => { if (document.visibilityState === 'visible' && !S.tid) stats(); }, 30000);
 
 // ---- attachments: paste or drop, saved on the box, sent as Discord's are
 async function attach(file){
@@ -338,7 +347,7 @@ openConv(location.hash.slice(1));
 def page():
     return ('<!doctype html><html><head><meta charset="utf-8">'
             '<meta name="viewport" content="width=device-width,initial-scale=1">'
-            '<title>Desk · Zipper</title><style>%s%s%s</style></head><body>'
+            '<title>Desk · Zipper</title><style>%s%s%s%s</style></head><body>'
             '<aside id="side"><header><a class="home" href="/">&larr;</a><b>Desk</b>'
             '<button id="new" title="New conversation">+ New</button></header>'
             '<div class="tabs"><button data-tab="chats" class="on">Chats</button>'
@@ -352,4 +361,4 @@ def page():
             '<textarea id="box" rows="1" placeholder="Message Zipper (paste or drop images)"></textarea>'
             '</div></div></main>'
             '<section id="view" style="display:none"></section>'
-            '<script>%s%s%s%s</script></body></html>') % (CSS, FILES_CSS, STREAM_CSS, MD, STREAM_JS, JS, FILES_JS)
+            '<script>%s%s%s%s</script></body></html>') % (CSS, FILES_CSS, STREAM_CSS, STATS_CSS, MD, STREAM_JS, JS, FILES_JS)

@@ -41,7 +41,7 @@ def socket_path():
     return core.cfg('ZIPPER_HOST_SOCKET')
 
 
-def call(verb, args=(), why=''):
+def call(verb, args=(), why='', timeout=None):
     path = socket_path()
     if not path:
         return {'ok': False, 'error': 'no host connection: this zipper was not given one '
@@ -50,6 +50,9 @@ def call(verb, args=(), why=''):
         return {'ok': False, 'error': 'host socket %s is missing -- is zipper-hostd running, '
                                       'and is the socket mounted?' % path}
     s = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
+    # A page that asks must not hang on a daemon that never answers; the CLI
+    # waits as long as hostd takes.
+    s.settimeout(timeout)
     try:
         s.connect(path)
         s.sendall((json.dumps({'verb': verb, 'args': list(args), 'why': why}) + '\n')
