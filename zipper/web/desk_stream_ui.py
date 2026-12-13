@@ -73,6 +73,9 @@ class Stream {
   constructor(root, brief){ this.root = root; this.tools = {}; this.group = null; this.brief = brief; }
   reset(){ this.root.innerHTML = ''; this.tools = {}; this.group = null; this.seen = false; }
   add(it){
+    // `lastUser` only spans back-to-back user rows (the queued copy, then the
+    // turn's own): anything drawn in between means a repeat is a new message.
+    if (it.kind !== 'user') this.lastUser = null;
     if (it.kind === 'result') return this.result(it);
     if (it.kind === 'tool') return this.tool(it);
     this.group = null;
@@ -82,7 +85,7 @@ class Stream {
     this.root.appendChild(el);
   }
   user(it){
-    // A prompt can be recorded twice (queued, then as the turn's message); draw it once.
+    // A prompt can be recorded twice in a row (queued, then as the turn's message); draw it once.
     if (it.text === this.lastUser) return;
     this.lastUser = it.text;
     const i = S.pending.findIndex(p => it.text.endsWith(p.text));

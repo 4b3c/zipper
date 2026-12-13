@@ -105,6 +105,8 @@ def submit(path, title, purpose, how=''):
            'title': title, 'purpose': purpose, 'test': how,
            'thread': chat.current_conversation() or '',
            'round': (prev.get('round', 0) + 1) if prev.get('state') == 'rejected' else 1,
+           # Earlier rounds' tester sessions, so the desk can still show them.
+           'testers': dict(prev.get('testers') or {}) if prev.get('state') == 'rejected' else {},
            'state': 'queued', 'submitted': time.time()}
     _save(job)
     log = open(os.path.join(DIR, slug + '.log'), 'a')

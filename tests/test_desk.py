@@ -280,6 +280,21 @@ class Blocks(unittest.TestCase):
         self.assertEqual(seen['job']['stage'], 'tester')
         self.assertEqual(seen['argv'][seen['argv'].index('--session-id') + 1], sid)
 
+    def test_resubmit_keeps_earlier_testers(self):
+        from zipper import review as rv
+        d = tempfile.mkdtemp(dir=TMP)
+        with open(os.path.join(d, 'z.json'), 'w') as fh:
+            json.dump({'slug': 'z', 'round': 1, 'state': 'rejected', 'submitted': 0,
+                       'testers': {'1': 'sid-r1'}}, fh)
+        git = mock.Mock(return_value=mock.Mock(stdout='zipper-0/z\n'))
+        with mock.patch.object(rv, 'DIR', d), mock.patch.object(rv.code, '_git', git), \
+                mock.patch.object(rv.code, 'propose', return_value=('https://x/pull/7', True)), \
+                mock.patch.object(rv.code.ghapp, 'repo_slug', return_value='o/r'), \
+                mock.patch.object(rv.subprocess, 'Popen'), \
+                mock.patch('zipper.chat.current_conversation', return_value=''):
+            job = rv.submit(d, 't', 'p')
+        self.assertEqual((job['round'], job['testers']), (2, {'1': 'sid-r1'}))
+
     def test_review_reads_the_tester_transcript(self):
         from zipper import review as rv, convhead
         d = tempfile.mkdtemp(dir=TMP)
