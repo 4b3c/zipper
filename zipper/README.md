@@ -315,10 +315,20 @@ tmux pane is involved, so the pane/thread coupling in HISTORY.md (2026-09-17) st
 - The page reads the transcript by byte offset (`/api/desk/log`), so it shows tool calls and
   results as they happen, and only parses complete lines.
 - **How loudly the reply goes** is the hook's call: a turn whose prompts all came from the desk
-  is sent `silent` while `deskstate.present(tid)` (a heartbeat in the last 60 s from a visible,
-  recently touched tab), and with `ping` (mentions the server owner) once he has left. Any
+  is sent `silent` while `deskstate.present(tid)` (a heartbeat in the last 90 s; the page beats
+  every 15 s while open, in front or not), and with `ping` (mentions the server owner) once the
+  heartbeat has stopped: tab closed, laptop shut. Any
   prompt from Discord means the phone is in hand, so it notifies as always.
 - `stop` typed at the desk stops the turn like a thread's `stop`, with silent notices.
+- **Pasted or dropped files** are uploaded to the attachments folder and added to the message
+  as `attached file saved here: <path>`, the line Discord attachments use; the mirror posts
+  them to the thread as files.
+- **Files** (`zipper/web/files.py`, UI in `desk_files_ui.py`): read only, three roots (vault,
+  this checkout, attachments), every path resolved and kept inside its root. Markdown renders
+  with tables and `[[wikilinks]]`; images, PDFs, audio and video show inline. Raw bytes go out
+  with `nosniff` and a sandbox CSP, and only images, PDF and media keep their type, so an
+  HTML or SVG file can't run script on the dashboard's origin. `.pem`, `.key`, `.env` and
+  the like are listed, never served. A path in `code` in the chat opens in the viewer.
 
 ### The idle sweep
 

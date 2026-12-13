@@ -44,9 +44,9 @@ class Presence(unittest.TestCase):
         deskstate.mark('t2', False)
         self.assertFalse(deskstate.present('t2'))
 
-    def test_silence_for_a_minute_is_absence(self):
+    def test_silence_is_absence(self):
         deskstate.mark('t4', True)
-        with mock.patch.object(deskstate.time, 'time', return_value=time.time() + 61):
+        with mock.patch.object(deskstate.time, 'time', return_value=time.time() + deskstate.AWAY_AFTER + 1):
             self.assertFalse(deskstate.present('t4'))
 
 
@@ -123,6 +123,127 @@ class Hook(unittest.TestCase):
         deskstate.mark('902', False)
         kw = self._run('902', 'from the desk, then left', 'desk')
         self.assertEqual((kw['silent'], kw['ping']), (False, True))
+
+
+class Files(unittest.TestCase):
+    """zipper/web/files.py: three roots, nothing outside them, keys never served."""
+
+    def setUp(self):
+        from zipper.web import files
+        self.f = files
+        os.makedirs(os.path.join(VAULT, 'Projects', 'Demo'), exist_ok=True)
+        with open(os.path.join(VAULT, 'Projects', 'Demo', 'Demo.md'), 'w') as fh:
+            fh.write('# Demo\n')
+        with open(os.path.join(VAULT, 'deploy.pem'), 'w') as fh:
+            fh.write('KEY')
+        link = os.path.join(VAULT, 'escape')
+        if not os.path.lexists(link):
+            os.symlink('/etc', link)
+
+    def test_paths_cannot_leave_their_root(self):
+        for rel in ('../..', '../../etc/passwd', 'escape/passwd', '.git/config'):
+            with self.assertRaises(ValueError, msg=rel):
+                self.f.resolve('vault', rel)
+        with self.assertRaises(ValueError):
+            self.f.resolve('nowhere', '')
+
+    def test_read_and_list(self):
+        r = self.f.read('vault', 'Projects/Demo/Demo.md')
+        self.assertEqual((r['kind'], r['text']), ('markdown', '# Demo\n'))
+        names = [e['name'] for e in self.f.listing('vault', 'Projects/Demo')['entries']]
+        self.assertEqual(names, ['Demo.md'])
+
+    def test_keys_are_listed_but_never_read(self):
+        ent = [e for e in self.f.listing('vault')['entries'] if e['name'] == 'deploy.pem'][0]
+        self.assertTrue(ent['secret'])
+        r = self.f.read('vault', 'deploy.pem')
+        self.assertEqual(r['kind'], 'secret')
+        self.assertNotIn('text', r)
+
+    def test_wikilinks_and_absolute_paths(self):
+        self.assertEqual(self.f.find('Demo'), os.path.join('Projects', 'Demo', 'Demo.md'))
+        self.assertEqual(self.f.find('Projects/Demo/Demo'), os.path.join('Projects', 'Demo', 'Demo.md'))
+        self.assertIsNone(self.f.find('Nope'))
+        self.assertEqual(self.f.where(os.path.join(VAULT, 'Projects')), ('vault', 'Projects'))
+        self.assertIsNone(self.f.where('/etc/passwd'))
+
+
+class Attachments(unittest.TestCase):
+    def test_upload_and_mirror(self):
+        p = desk.upload('../shot one.png', b'PNG')
+        self.addCleanup(shutil.rmtree, os.path.dirname(p), True)
+        self.assertTrue(p.endswith('/shot_one.png'))
+        self.assertNotIn('..', p)
+        text = 'look at this\n\n' + desk.ATTACH + p + '\n' + desk.ATTACH + '/etc/passwd'
+        words, paths = desk._split_attachments(text)
+        self.assertEqual(paths, [p])                       # only files the desk saved
+        self.assertIn('/etc/passwd', words)
+        with mock.patch.object(chat, 'discord_send') as send:
+            desk._mirror('t9', text)
+        calls = send.call_args_list
+        self.assertTrue(all(c.kwargs.get('silent') for c in calls))
+        self.assertEqual([c.kwargs.get('file_path') for c in calls], [None, p])
+
+    def test_empty_and_huge_uploads_refused(self):
+        with self.assertRaises(ValueError):
+            desk.upload('x.png', b'')
+        with self.assertRaises(ValueError):
+            desk.upload('x.png', b'0' * (desk.UPLOAD_MAX + 1))
+
+
+class Markdown(unittest.TestCase):
+    """desk_ui.md(): no input can produce an attribute it did not intend.
+
+    Runs the page's own renderer under node and parses what it returns. Skipped
+    where node is missing (CI has it)."""
+
+    PAYLOADS = [
+        "![see https://x/onerror=document.title='PWNED1'//](https://127.0.0.1:1/a.png)",
+        "[x](https://a/(https://b/onmouseover=document.title='PWNED2'//)",
+        "![[x\" onerror=alert(1) y]] [[a|https://x/\" onclick=alert(1)//]]",
+        "![https://a/ [[b]] `c`](rel.png) [`/zipper/x.md`](https://ok/) https://x/\"onload=1",
+        "**bold https://x/\"onfocus=1** *it* <img src=x onerror=alert(1)> \u0000 1 \u0000",
+        "| a | b |\n|---|---|\n| ![https://q/ onerror=1](https://z/) | [[c]] |",
+        "[js](javascript:alert(1)) ![d](data:text/html,x)",
+    ]
+
+    def render(self, text, opt=None):
+        import shutil as sh, subprocess
+        node = sh.which('node')
+        if not node:
+            self.skipTest('node not installed')
+        from zipper.web import desk_ui
+        js = desk_ui.MD + '\nprocess.stdout.write(md(%s, %s));' % (json.dumps(text), json.dumps(opt or {}))
+        return subprocess.run([node, '-e', js], capture_output=True, text=True, check=True).stdout
+
+    def test_no_handler_or_script_url_survives(self):
+        from html.parser import HTMLParser
+        bad = []
+
+        class P(HTMLParser):
+            def handle_starttag(self, tag, attrs):
+                for k, v in attrs:
+                    if k.startswith('on') or k not in ('src', 'alt', 'href', 'target', 'rel', 'class',
+                                                       'data-p', 'data-wiki', 'style'):
+                        bad.append((tag, k, v))
+                    if k in ('href', 'src') and not (v or '').startswith(('http://', 'https://', '/api/files/raw')):
+                        bad.append((tag, k, v))
+                if tag in ('script', 'iframe', 'object', 'embed'):
+                    bad.append((tag, '', ''))
+        for text in self.PAYLOADS:
+            for opt in (None, {'root': 'vault', 'base': 'Projects'}):
+                out = self.render(text, opt)
+                P().feed(out)
+                self.assertEqual(bad, [], '%r -> %s' % (text, out))
+
+    def test_ordinary_markdown_still_renders(self):
+        out = self.render('See [docs](https://a.b/c) and `zipper/web/desk.py` and [[Pantry|the app]] **now**')
+        self.assertIn('<a href="https://a.b/c" target="_blank" rel="noopener">docs</a>', out)
+        self.assertIn('<code class="path" data-p="zipper/web/desk.py">', out)
+        self.assertIn('<a class="wiki" data-wiki="Pantry">the app</a>', out)
+        self.assertIn('<b>now</b>', out)
+        img = self.render('![c](chart.png)', {'root': 'vault', 'base': 'Projects/Demo'})
+        self.assertIn('/api/files/raw?root=vault&amp;path=Projects%2FDemo%2Fchart.png', img)
 
 
 if __name__ == '__main__':

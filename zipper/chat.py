@@ -25,7 +25,7 @@ def _bot(path, payload, timeout=30):
     with urllib.request.urlopen(req, timeout=timeout) as r:
         return json.loads(r.read().decode('utf-8') or '{}')
 
-def _bot_multipart(path, message, file_path, thread_id=None, timeout=120):
+def _bot_multipart(path, message, file_path, thread_id=None, timeout=120, silent=False):
     """One small multipart encoder, so sending a file needs no requests library."""
     boundary = '----zipper%s' % uuid.uuid4().hex
     name = os.path.basename(file_path)
@@ -39,6 +39,8 @@ def _bot_multipart(path, message, file_path, thread_id=None, timeout=120):
         field('message', message)
     if thread_id:
         field('thread_id', str(thread_id))
+    if silent:
+        field('silent', '1')
     parts.append(('--%s\r\nContent-Disposition: form-data; name="file"; filename="%s"\r\n'
                   'Content-Type: application/octet-stream\r\n\r\n' % (boundary, name)).encode('utf-8'))
     parts.append(blob)
@@ -145,7 +147,8 @@ def discord_send(message, file_path=None, thread_id=None, silent=False, ping=Fal
     thread_id = thread_id or default_thread()
     try:
         if file_path:
-            r = _bot_multipart('/send', message, os.path.expanduser(file_path), thread_id)
+            r = _bot_multipart('/send', message, os.path.expanduser(file_path), thread_id,
+                               silent=silent)
         else:
             r = _bot('/send', {'message': message, 'thread_id': thread_id,
                                'silent': bool(silent), 'ping': bool(ping)})
