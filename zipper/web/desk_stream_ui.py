@@ -31,7 +31,7 @@ STREAM_CSS = r"""
 .blk.review .tester{max-height:70vh;overflow-y:auto}
 .blk.review .tester .msg{font-size:14px;color:var(--fg)}
 .blk.review .detail{white-space:pre-wrap;font:12px/1.45 ui-monospace,SFMono-Regular,Menlo,monospace;color:var(--fg)}
-.blk.sys{box-shadow:inset 3px 0 0 var(--dim)}
+.blk.sys{background:var(--me)}
 .blk.sys > .body{color:var(--fg);font-size:14px}
 .edge{text-align:center;color:var(--dim);font-size:12px;padding:6px 0 2px}
 """

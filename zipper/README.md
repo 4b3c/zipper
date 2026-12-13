@@ -341,6 +341,12 @@ tmux pane is involved, so the pane/thread coupling in HISTORY.md (2026-09-17) st
   with `nosniff` and a sandbox CSP, and only images, PDF and media keep their type, so an
   HTML or SVG file can't run script on the dashboard's origin. `.pem`, `.key`, `.env` and
   the like are listed, never served. A path in `code` in the chat opens in the viewer.
+- **Layout.** Chats and Files are independent toggles in the top bar: both on splits the
+  page in half (chats and the open chat left, the tree and the open file right), one on
+  takes the full width, neither shows nothing. Opening a file turns Files on. The tree
+  expands folders in place, so siblings and parents stay visible; which halves are on, the
+  open folders and the open file survive a reload. Under 760px only one half shows. A
+  selected row is a darker fill, never a coloured left edge.
 
 ### The idle sweep
 
