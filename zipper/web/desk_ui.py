@@ -10,26 +10,34 @@ from .desk_stream_ui import STREAM_CSS, STREAM_JS
 from .desk_stats import CSS as STATS_CSS
 
 CSS = r"""
-:root{--bg:#fbfaf8;--fg:#1c1a17;--dim:#6d675e;--line:#e2ded6;--card:#fff;--accent:#8c1d40;--warn:#b3541e;--ok:#3f6f4a;--me:#f1ece4}
-@media(prefers-color-scheme:dark){:root{--bg:#171614;--fg:#ece8e1;--dim:#989186;--line:#2f2c28;--card:#1e1d1a;--accent:#e0708f;--warn:#e0965c;--ok:#7fb98b;--me:#26231f}}
+:root{--bg:#fbfaf8;--fg:#1c1a17;--dim:#6d675e;--line:#e2ded6;--card:#fff;--accent:#8c1d40;--warn:#b3541e;--ok:#3f6f4a;--me:#f1ece4;--sel:#e4dccf}
+@media(prefers-color-scheme:dark){:root{--bg:#171614;--fg:#ece8e1;--dim:#989186;--line:#2f2c28;--card:#1e1d1a;--accent:#e0708f;--warn:#e0965c;--ok:#7fb98b;--me:#26231f;--sel:#3a352e}}
 *{box-sizing:border-box}
 html,body{height:100%;margin:0}
-body{background:var(--bg);color:var(--fg);font:15px/1.55 -apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;display:flex}
+body{background:var(--bg);color:var(--fg);font:15px/1.55 -apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;display:flex;flex-direction:column}
 a{color:var(--accent)}
-#side{width:270px;flex:none;border-right:1px solid var(--line);display:flex;flex-direction:column;min-height:0}
-#side header{display:flex;align-items:center;gap:8px;padding:12px 12px 6px}
-#side header a.home{color:var(--dim);text-decoration:none;font-size:13px}
-#side header b{flex:1}
-.tabs{display:flex;gap:4px;padding:0 12px 8px}
-.tabs button{flex:1;padding:3px 0;font-size:13px;color:var(--dim)}
-.tabs button.on{color:var(--fg);border-color:var(--dim)}
 button{font:inherit;color:var(--fg);background:var(--card);border:1px solid var(--line);border-radius:6px;padding:4px 10px;cursor:pointer}
 button:hover{border-color:var(--dim)}
+#bar{display:flex;align-items:center;gap:10px;padding:6px 12px;border-bottom:1px solid var(--line);flex:none}
+#bar a.home{color:var(--dim);text-decoration:none;font-size:13px}
+#bar b{margin-right:6px}
+.toggles{display:flex;border:1px solid var(--line);border-radius:7px;overflow:hidden}
+.toggles button{border:0;border-radius:0;background:none;color:var(--dim);padding:3px 14px;font-size:13px}
+.toggles button + button{border-left:1px solid var(--line)}
+.toggles button.on{background:var(--sel);color:var(--fg);font-weight:600}
+#panes{flex:1;display:flex;min-height:0}
+.pane{flex:1 1 0;display:flex;min-width:0;min-height:0}
+body.c.f #files{border-left:1px solid var(--line)}
+body:not(.c) #chats,body:not(.f) #files{display:none}
+#side,#fside{width:240px;flex:none;border-right:1px solid var(--line);display:flex;flex-direction:column;min-height:0}
+.shead{display:flex;align-items:center;gap:8px;padding:10px 12px 4px;min-height:40px}
+.shead b{flex:1;font-size:13px;color:var(--dim);text-transform:uppercase;letter-spacing:.06em}
+.shead button{padding:2px 10px;font-size:13px}
 #list,#tree{overflow-y:auto;flex:1;padding:0 6px 12px}
 .day{font-size:11px;text-transform:uppercase;letter-spacing:.06em;color:var(--dim);padding:12px 8px 3px}
 .conv{display:block;padding:6px 8px;border-radius:6px;cursor:pointer;color:var(--fg);text-decoration:none}
 .conv:hover{background:var(--me)}
-.conv.on{background:var(--me);box-shadow:inset 3px 0 0 var(--accent)}
+.conv.on,.conv.on:hover{background:var(--sel)}
 .conv .t{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-size:14px}
 .conv .m{font-size:12px;color:var(--dim)}
 .conv .run{color:var(--ok)}
@@ -331,10 +339,10 @@ function beat(){ if (S.tid) api('/api/desk/presence', {thread_id: S.tid, here: t
 
 $('#box').addEventListener('keydown', e => { if (e.key === 'Enter' && !e.shiftKey && !e.isComposing) { e.preventDefault(); send(); } });
 $('#box').addEventListener('input', grow);
-$('#new').onclick = () => { showTab('chats'); history.pushState(null, '', '/desk'); openConv(''); };
+$('#new').onclick = () => { history.pushState(null, '', '/desk'); openConv(''); };
 $('#stop').onclick = () => api('/api/desk/send', {thread_id: S.tid, text: 'stop'});
 $('#menu').onclick = () => document.body.classList.toggle('lists');
-addEventListener('hashchange', () => openConv(location.hash.slice(1)));
+addEventListener('hashchange', () => { showPane('c', true); openConv(location.hash.slice(1)); });
 document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') poll(); });
 
 setInterval(() => { if (document.visibilityState === 'visible') poll(); }, 1200);
@@ -347,18 +355,25 @@ openConv(location.hash.slice(1));
 def page():
     return ('<!doctype html><html><head><meta charset="utf-8">'
             '<meta name="viewport" content="width=device-width,initial-scale=1">'
-            '<title>Desk · Zipper</title><style>%s%s%s%s</style></head><body>'
-            '<aside id="side"><header><a class="home" href="/">&larr;</a><b>Desk</b>'
-            '<button id="new" title="New conversation">+ New</button></header>'
-            '<div class="tabs"><button data-tab="chats" class="on">Chats</button>'
-            '<button data-tab="files">Files</button></div>'
-            '<div id="list"></div><div id="tree" style="display:none"></div></aside>'
+            '<title>Desk · Zipper</title><style>%s%s%s%s</style></head><body class="c">'
+            '<header id="bar"><a class="home" href="/" title="Dashboard">&larr;</a><b>Desk</b>'
+            '<div class="toggles"><button data-pane="c" title="Show or hide the chats">Chats</button>'
+            '<button data-pane="f" title="Show or hide the files">Files</button></div></header>'
+            '<div id="panes">'
+            '<section id="chats" class="pane">'
+            '<aside id="side"><div class="shead"><b>Chats</b>'
+            '<button id="new" title="New conversation">+ New</button></div>'
+            '<div id="list"></div></aside>'
             '<main id="main"><div id="top"><button id="menu">&#9776;</button>'
             '<span class="title"></span><span class="state"></span>'
             '<button id="stop" style="display:none">Stop</button></div>'
             '<div id="log"><div class="inner"></div></div><div id="err"></div>'
             '<div id="compose"><div class="inner"><div id="atts"></div>'
             '<textarea id="box" rows="1" placeholder="Message Zipper (paste or drop images)"></textarea>'
-            '</div></div></main>'
-            '<section id="view" style="display:none"></section>'
+            '</div></div></main></section>'
+            '<section id="files" class="pane">'
+            '<aside id="fside"><div class="shead"><b>Files</b></div><div class="roots"></div>'
+            '<div id="tree"></div></aside>'
+            '<section id="view"><div class="vempty">Pick a file on the left.</div></section>'
+            '</section></div>'
             '<script>%s%s%s%s</script></body></html>') % (CSS, FILES_CSS, STREAM_CSS, STATS_CSS, MD, STREAM_JS, JS, FILES_JS)
