@@ -6,6 +6,7 @@ Text from a transcript or a file is never put on the page as HTML: `md()` escape
 first and then adds the few marks it understands.
 """
 from .desk_files_ui import FILES_CSS, FILES_JS
+from .desk_stream_ui import STREAM_CSS, STREAM_JS
 
 CSS = r"""
 :root{--bg:#fbfaf8;--fg:#1c1a17;--dim:#6d675e;--line:#e2ded6;--card:#fff;--accent:#8c1d40;--warn:#b3541e;--ok:#3f6f4a;--me:#f1ece4}
@@ -52,6 +53,8 @@ code.path{cursor:pointer;text-decoration:underline dotted var(--dim)}
 .msg ul,.msg ol,.md ul,.md ol{padding-left:1.4em;margin:.4em 0}
 .msg table,.md table{border-collapse:collapse;margin:.6em 0;font-size:14px;display:block;overflow-x:auto}
 .msg th,.msg td,.md th,.md td{border:1px solid var(--line);padding:4px 8px;text-align:left;vertical-align:top}
+.msg li.task,.md li.task{list-style:none;margin-left:-1.1em}
+.msg .sub,.md .sub{color:var(--dim);font-size:14px}
 .msg blockquote,.md blockquote{margin:.5em 0;padding-left:10px;border-left:3px solid var(--line);color:var(--dim)}
 .tool{margin:4px 0;font-size:13px;color:var(--dim)}
 .tool summary{cursor:pointer;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;list-style:none}
@@ -122,8 +125,14 @@ function md(src, opt){
   const out = []; const parts = String(src).split(/^```[^\n]*\n?/m);
   parts.forEach((chunk, i) => {
     if (i % 2) { out.push('<pre><code>' + esc(chunk.replace(/\n$/, '')) + '</code></pre>'); return; }
-    let html = '', list = '';
-    const close = () => { if (list) { html += '</' + list + '>'; list = ''; } };
+    // Lines are joined the way markdown joins them: a hard-wrapped paragraph is
+    // one paragraph, and a wrapped bullet one bullet. A task's indented lines
+    // are its description (the vault's task format), so they stay lines.
+    let html = '', list = '', para = [], li = null;
+    const flushP = () => { if (para.length) { html += '<p>' + inl(para.join(' ')) + '</p>'; para = []; } };
+    const flushLi = () => { if (li) { html += li.open + inl(li.text.join(' ')) + li.sub.map(x => '<div class="sub">' + inl(x) + '</div>').join('') + '</li>'; li = null; } };
+    const close = () => { flushP(); flushLi(); if (list) { html += '</' + list + '>'; list = ''; } };
+    const item = (t, open, text, task) => { flushP(); flushLi(); if (list !== t) { if (list) html += '</' + list + '>'; html += '<' + t + '>'; list = t; } li = {open, text: [text], sub: [], task}; };
     const lines = chunk.split('\n');
     for (let k = 0; k < lines.length; k++) {
       const line = lines[k]; let m;
@@ -133,15 +142,17 @@ function md(src, opt){
         while (k < lines.length && /^\s*\|/.test(lines[k])) { html += '<tr>' + cells(lines[k]).map(c => '<td>' + inl(c) + '</td>').join('') + '</tr>'; k++; }
         k--; html += '</table>'; continue;
       }
+      const pad = n => n ? ' style="margin-left:' + Math.min(n, 12) * 6 + 'px"' : '';
       if ((m = line.match(/^(#{1,6})\s+(.*)/))) { close(); const n = Math.min(m[1].length, 4); html += '<h' + n + '>' + inl(m[2]) + '</h' + n + '>'; }
-      else if (/^\s*(-{3,}|\*{3,})\s*$/.test(line)) { close(); html += '<hr>'; }
+      else if (/^\s*(-{3,}|\*{3,}|_{3,})\s*$/.test(line)) { close(); html += '<hr>'; }
       else if ((m = line.match(/^>\s?(.*)/))) { close(); html += '<blockquote>' + inl(m[1]) + '</blockquote>'; }
-      else if ((m = line.match(/^(\s*)[-*]\s+\[([ xX])\]\s+(.*)/))) { if (list !== 'ul') { close(); html += '<ul>'; list = 'ul'; } html += '<li style="list-style:none;margin-left:' + (m[1].length * 6 - 16) + 'px">' + (m[2] === ' ' ? '☐ ' : '☑ ') + inl(m[3]) + '</li>'; }
-      else if ((m = line.match(/^(\s*)[-*]\s+(.*)/))) { if (list !== 'ul') { close(); html += '<ul>'; list = 'ul'; } html += '<li' + (m[1].length ? ' style="margin-left:' + m[1].length * 6 + 'px"' : '') + '>' + inl(m[2]) + '</li>'; }
-      else if ((m = line.match(/^\s*\d+[.)]\s+(.*)/))) { if (list !== 'ol') { close(); html += '<ol>'; list = 'ol'; } html += '<li>' + inl(m[1]) + '</li>'; }
-      else if (!line.trim()) { close(); html += '\n'; }
-      else if (list && /^\s{2,}\S/.test(line)) { html += '<div style="margin-left:1em;color:var(--dim)">' + inl(line.trim()) + '</div>'; }
-      else { close(); html += '<p>' + inl(line) + '</p>'; }
+      else if ((m = line.match(/^(\s*)[-*]\s+\[([ xX])\]\s+(.*)/))) item('ul', '<li class="task"' + pad(m[1].length) + '>' + (m[2] === ' ' ? '☐ ' : '☑ '), m[3], true);
+      else if ((m = line.match(/^(\s*)[-*+]\s+(.*)/))) item('ul', '<li' + pad(m[1].length) + '>', m[2], false);
+      else if ((m = line.match(/^(\s*)\d+[.)]\s+(.*)/))) item('ol', '<li' + pad(m[1].length) + '>', m[2], false);
+      else if (!line.trim()) { flushP(); flushLi(); }
+      else if (li && /^\s{2,}\S/.test(line)) { if (li.task) li.sub.push(line.trim()); else li.text.push(line.trim()); }
+      else if (li && !list) { para.push(line.trim()); }
+      else { if (list) close(); para.push(line.trim()); }
     }
     close(); out.push(html);
   });
@@ -151,7 +162,7 @@ function md(src, opt){
 
 JS = r"""
 const $ = s => document.querySelector(s);
-const S = {sendErr: '', tid: '', offset: -1, tools: {}, pending: [], running: false, busy: false, atts: []};
+const S = {stream: null, sendErr: '', tid: '', offset: -1, tools: {}, pending: [], running: false, busy: false, atts: []};
 const ATTACH = 'attached file saved here: ';
 
 async function api(path, body){
@@ -190,42 +201,6 @@ async function loadList(){
 
 function atBottom(){ const l = $('#log'); return l.scrollHeight - l.scrollTop - l.clientHeight < 80; }
 
-const IMG = /\.(png|jpe?g|gif|webp|bmp)$/i;
-function userBody(el, text){
-  text.replace(/^\u{1F5A5}️?\s*/u, '').split('\n').forEach((line, i, all) => {
-    if (line.startsWith(ATTACH)) {
-      const p = line.slice(ATTACH.length).trim(), src = '/api/files/raw?abs=' + encodeURIComponent(p);
-      if (IMG.test(p)) { const im = document.createElement('img'); im.className = 'att'; im.src = src; im.onclick = () => openAbs(p); el.appendChild(im); }
-      else { const a = document.createElement('code'); a.className = 'path'; a.dataset.p = p; a.textContent = p.split('/').pop(); el.appendChild(a); el.appendChild(document.createTextNode('\n')); }
-    } else el.appendChild(document.createTextNode(line + (i < all.length - 1 ? '\n' : '')));
-  });
-}
-
-function add(it){
-  const inner = $('#log .inner');
-  if (it.kind === 'result') {
-    const t = S.tools[it.id]; if (!t) return;
-    const pre = document.createElement('pre'); if (it.error) pre.className = 'err';
-    pre.textContent = it.text || '(no output)'; t.appendChild(pre);
-    if (it.error) t.querySelector('summary').classList.add('err');
-    return;
-  }
-  let el;
-  if (it.kind === 'tool') {
-    el = document.createElement('details'); el.className = 'tool';
-    el.innerHTML = `<summary>▸ <b>${esc(it.name)}</b> ${esc(it.summary)}</summary><pre>${esc(it.input)}</pre>`;
-    S.tools[it.id] = el;
-  } else if (it.kind === 'user') {
-    const i = S.pending.findIndex(p => it.text.endsWith(p.text));
-    if (i >= 0) { S.pending[i].el.remove(); S.pending.splice(i, 1); }
-    el = document.createElement('div'); el.className = 'msg user' + (it.wake ? ' wake' : '');
-    if (it.wake) el.textContent = 'a background task finished'; else userBody(el, it.text);
-  } else {
-    el = document.createElement('div'); el.className = 'msg assistant'; el.innerHTML = md(it.text);
-  }
-  inner.appendChild(el);
-}
-
 async function poll(){
   if (!S.tid || S.busy) return;
   S.busy = true;
@@ -234,8 +209,9 @@ async function poll(){
     const d = await api('/api/desk/log?t=' + encodeURIComponent(tid) + '&after=' + S.offset);
     if (tid !== S.tid || !d.items) return;
     const stick = atBottom() || S.offset < 0;
-    if (S.offset < 0) $('#log .inner').innerHTML = '';
-    d.items.forEach(add);
+    S.stream = S.stream || new Stream($('#log .inner'));
+    if (S.offset < 0) { S.stream.reset(); REVIEWS.length = 0; }
+    d.items.forEach(it => S.stream.add(it));
     S.offset = d.offset;
     S.pending.forEach(p => $('#log .inner').appendChild(p.el));
     if (stick && (d.items.length || S.pending.length)) $('#log').scrollTop = 1e9;
@@ -247,7 +223,8 @@ async function poll(){
 }
 
 function openConv(tid){
-  S.tid = tid; S.sendErr = ''; S.offset = -1; S.tools = {}; S.pending = [];
+  S.tid = tid; S.sendErr = ''; S.offset = -1; S.tools = {}; S.pending = []; REVIEWS.length = 0;
+  if (S.stream) S.stream.group = null;
   document.body.classList.remove('lists');
   $('#log .inner').innerHTML = tid ? '' : '<div class="empty">A new conversation opens its Discord thread silently when you send.</div>';
   $('#err').textContent = ''; $('#stop').style.display = 'none'; $('#top .state').textContent = '';
@@ -322,7 +299,7 @@ openConv(location.hash.slice(1));
 def page():
     return ('<!doctype html><html><head><meta charset="utf-8">'
             '<meta name="viewport" content="width=device-width,initial-scale=1">'
-            '<title>Desk · Zipper</title><style>%s%s</style></head><body>'
+            '<title>Desk · Zipper</title><style>%s%s%s</style></head><body>'
             '<aside id="side"><header><a class="home" href="/">&larr;</a><b>Desk</b>'
             '<button id="new" title="New conversation">+ New</button></header>'
             '<div class="tabs"><button data-tab="chats" class="on">Chats</button>'
@@ -336,4 +313,4 @@ def page():
             '<textarea id="box" rows="1" placeholder="Message Zipper (paste or drop images)"></textarea>'
             '</div></div></main>'
             '<section id="view" style="display:none"></section>'
-            '<script>%s%s%s</script></body></html>') % (CSS, FILES_CSS, MD, JS, FILES_JS)
+            '<script>%s%s%s%s</script></body></html>') % (CSS, FILES_CSS, STREAM_CSS, MD, STREAM_JS, JS, FILES_JS)

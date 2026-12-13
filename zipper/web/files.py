@@ -41,8 +41,17 @@ def roots():
     return out
 
 
+SECRET_WORDS = ('token', 'secret', 'credential', 'password')
+
+
 def _secret(name):
-    return name in SECRET_NAMES or name.startswith('.env') or name.endswith(SECRET_SUFFIX)
+    """Key material by its name. A machine file whose name says token or secret
+    counts (`data/gh-app-token.json` is the GitHub App's live token); a note
+    does not, so `Tokens and costs.md` still opens."""
+    low = name.lower()
+    if name in SECRET_NAMES or low.startswith('.env') or low.endswith(SECRET_SUFFIX):
+        return True
+    return any(w in low for w in SECRET_WORDS) and not low.endswith(('.md', '.markdown'))
 
 
 def resolve(root, rel):

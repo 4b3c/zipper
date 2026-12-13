@@ -129,8 +129,12 @@ def _items(row):
         if b.get('type') == 'text' and b.get('text', '').strip():
             out.append({'kind': 'assistant', 'text': b['text']})
         elif b.get('type') == 'tool_use':
+            inp = b.get('input') if isinstance(b.get('input'), dict) else {}
             out.append({'kind': 'tool', 'id': b.get('id'), 'name': b.get('name') or 'tool',
-                        'summary': _summary(b.get('name'), b.get('input')),
+                        'summary': _summary(b.get('name'), inp),
+                        # The command itself, so the page can tell a test run or a
+                        # code review from any other command (desk_stream_ui.py).
+                        'cmd': (inp.get('command') or '')[:2000] if isinstance(inp.get('command'), str) else '',
                         'input': _clip(b.get('input') or {})})
     return out
 
@@ -145,8 +149,13 @@ def log(tid, after=-1):
     p = _path(tid)
     res = {'items': [], 'offset': 0, 'running': convhead.turn_running(str(tid)),
            'error': (conversations.load().get(str(tid)) or {}).get('desk_error') or ''}
-    if not p:
-        return res
+    if p:
+        res.update(_read(p, after))
+    return res
+
+
+def _read(p, after):
+    res = {'items': [], 'offset': 0}
     size = os.path.getsize(p)
     start = after if 0 <= after <= size else max(0, size - TAIL_BYTES)
     with open(p, 'rb') as fh:
@@ -166,6 +175,34 @@ def log(tid, after=-1):
             continue
     res['offset'] = start + end + 1
     return res
+
+
+def review(slug, rnd='', after=-1):
+    """A code review as the desk's review block shows it: the job, and the tester working.
+
+    The tester is its own `claude -p`, so its transcript is a file like any
+    conversation's; `review.tester` names the session up front and saves the id
+    on the job, which is what makes it findable here while it runs.
+    """
+    from .. import review as rv
+    slug = os.path.basename(slug or '')
+    try:
+        with open(rv._job_path(slug), encoding='utf-8') as fh:
+            job = json.load(fh)
+    except (OSError, ValueError):
+        return {'ok': False, 'error': 'no such review'}
+    rnd = str(rnd or job.get('round') or 1)
+    out = {'ok': True, 'slug': slug, 'title': job.get('title'), 'url': job.get('url'),
+           'round': rnd, 'current': str(job.get('round')) == rnd,
+           'state': job.get('state'), 'stage': job.get('stage'),
+           'detail': (job.get('detail') or '')[-3000:], 'items': [], 'offset': 0}
+    if not out['current']:
+        out['state'] = 'superseded'
+    sid = (job.get('testers') or {}).get(rnd)
+    p = convhead.transcript(sid) if sid else ''
+    if p:
+        out.update(_read(p, after))
+    return out
 
 
 # ---------------------------------------------------------------- sending
@@ -318,6 +355,14 @@ def get(handler):
         handler._send(200, page())
     elif path == '/api/desk/list':
         handler._send(200, json.dumps({'conversations': rows()}), 'application/json')
+    elif path == '/api/desk/review':
+        try:
+            after = int((q.get('after') or ['-1'])[0])
+        except ValueError:
+            after = -1
+        handler._send(200, json.dumps(review((q.get('slug') or [''])[0],
+                                             (q.get('round') or [''])[0], after)),
+                      'application/json')
     elif path == '/api/desk/log':
         tid = (q.get('t') or [''])[0]
         try:

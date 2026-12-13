@@ -105,6 +105,8 @@ def submit(path, title, purpose, how=''):
            'title': title, 'purpose': purpose, 'test': how,
            'thread': chat.current_conversation() or '',
            'round': (prev.get('round', 0) + 1) if prev.get('state') == 'rejected' else 1,
+           # Earlier rounds' tester sessions, so the desk can still show them.
+           'testers': dict(prev.get('testers') or {}) if prev.get('state') == 'rejected' else {},
            'state': 'queued', 'submitted': time.time()}
     _save(job)
     log = open(os.path.join(DIR, slug + '.log'), 'a')
@@ -193,8 +195,16 @@ def tester(job):
     # A pane marker: the Stop hook never forwards from one, so the tester's
     # reply cannot land in any Discord thread.
     env['ZIPPER_CONVERSATION'] = 'review-' + job['slug']
-    argv = [convhead._claude(), '-p', '--output-format', 'json', '--permission-mode',
-            os.environ.get('ZIPPER_PERMISSION_MODE', 'auto'), tester_prompt(job)]
+    # A session id of our own, saved on the job before the tester starts, so the
+    # desk can find its transcript and show the tester working (web/desk.py).
+    import uuid
+    sid = str(uuid.uuid4())
+    job.setdefault('testers', {})[str(job.get('round', 1))] = sid
+    job['stage'] = 'tester'
+    _save(job)
+    argv = [convhead._claude(), '-p', '--output-format', 'json', '--session-id', sid,
+            '--permission-mode', os.environ.get('ZIPPER_PERMISSION_MODE', 'auto'),
+            tester_prompt(job)]
     # Stdout alone and whole: `_run` keeps a tail of stdout+stderr, which cuts
     # the JSON open (a reply over a few KB) or prefixes it with a warning.
     try:
@@ -384,6 +394,8 @@ def review(path):
                                           '`zipper code propose`.' % ', '.join(
                                               touched(job['path'], '.github/')))
         else:
+            job['stage'] = 'checks'         # what the desk's review block shows while it runs
+            _save(job)
             detail = checks(job['path'])
             stage = 'checks' if detail else 'tester'
             if not detail:
