@@ -242,8 +242,70 @@ class Markdown(unittest.TestCase):
         self.assertIn('<code class="path" data-p="zipper/web/desk.py">', out)
         self.assertIn('<a class="wiki" data-wiki="Pantry">the app</a>', out)
         self.assertIn('<b>now</b>', out)
+        wrapped = self.render('one\nparagraph\n\n- a bullet\n  that wraps\n- [ ] task\n  its description')
+        self.assertIn('<p>one paragraph</p>', wrapped)
+        self.assertIn('<li>a bullet that wraps</li>', wrapped)
+        self.assertIn('<div class="sub">its description</div>', wrapped)
         img = self.render('![c](chart.png)', {'root': 'vault', 'base': 'Projects/Demo'})
         self.assertIn('/api/files/raw?root=vault&amp;path=Projects%2FDemo%2Fchart.png', img)
+
+
+class Blocks(unittest.TestCase):
+    """What the desk's blocks are built from: commands, review jobs, tester sessions."""
+
+    def test_bash_items_carry_the_command(self):
+        items = desk._items({'type': 'assistant', 'message': {'content': [
+            {'type': 'tool_use', 'id': 'a', 'name': 'Bash',
+             'input': {'command': 'python3 -m unittest tests.test_desk', 'description': 'Run tests'}}]}})
+        self.assertEqual(items[0]['cmd'], 'python3 -m unittest tests.test_desk')
+        self.assertEqual(items[0]['summary'], 'Run tests')
+
+    def test_tester_session_is_named_and_saved_first(self):
+        from zipper import review as rv
+        d = tempfile.mkdtemp(dir=TMP)
+        job = {'slug': 'x', 'round': 2, 'path': d, 'title': 't', 'purpose': 'p', 'test': '', 'url': 'u', 'pr': 1}
+        seen = {}
+
+        def run(argv, **kw):
+            with open(os.path.join(d, 'x.json')) as fh:
+                seen['job'] = json.load(fh)        # saved before the tester ran
+            seen['argv'] = argv
+            return mock.Mock(stdout=json.dumps({'result': 'fine\nVERDICT: APPROVE'}), stderr='')
+        with mock.patch.object(rv, 'DIR', d), mock.patch.object(rv.subprocess, 'run', run), \
+                mock.patch('zipper.convhead._claude', return_value='claude'), \
+                mock.patch.object(rv, 'tester_prompt', return_value='brief'):
+            v, _ = rv.tester(job)
+        sid = seen['job']['testers']['2']
+        self.assertEqual(v, 'APPROVE')
+        self.assertEqual(seen['job']['stage'], 'tester')
+        self.assertEqual(seen['argv'][seen['argv'].index('--session-id') + 1], sid)
+
+    def test_review_reads_the_tester_transcript(self):
+        from zipper import review as rv, convhead
+        d = tempfile.mkdtemp(dir=TMP)
+        with open(os.path.join(d, 'y.json'), 'w') as fh:
+            json.dump({'slug': 'y', 'round': 2, 'state': 'reviewing', 'stage': 'tester',
+                       'title': 'T', 'testers': {'1': 's1', '2': 's2'}}, fh)
+        tr = os.path.join(d, 's2.jsonl')
+        with open(tr, 'w') as fh:
+            fh.write(json.dumps({'type': 'assistant', 'message': {'content': [
+                {'type': 'text', 'text': 'VERDICT: APPROVE'}]}}) + '\n')
+        with mock.patch.object(rv, 'DIR', d), \
+                mock.patch.object(convhead, 'transcript', lambda sid: tr if sid == 's2' else ''):
+            cur = desk.review('y')
+            old = desk.review('y', '1')
+            self.assertEqual(desk.review('../../y')['slug'], 'y')     # a path is cut to its name
+        self.assertEqual((cur['state'], cur['stage'], cur['round']), ('reviewing', 'tester', '2'))
+        self.assertEqual([i['text'] for i in cur['items']], ['VERDICT: APPROVE'])
+        self.assertEqual((old['state'], old['items']), ('superseded', []))
+        self.assertFalse(desk.review('nope')['ok'])
+
+    def test_token_files_are_secret_but_notes_are_not(self):
+        from zipper.web import files
+        for name in ('gh-app-token.json', 'client_secret.json', '.env.local', 'a.pem', 'credentials.txt'):
+            self.assertTrue(files._secret(name), name)
+        for name in ('Tokens and costs.md', 'Password reset flow.md', 'desk.py'):
+            self.assertFalse(files._secret(name), name)
 
 
 if __name__ == '__main__':

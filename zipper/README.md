@@ -320,6 +320,12 @@ tmux pane is involved, so the pane/thread coupling in HISTORY.md (2026-09-17) st
   heartbeat has stopped: tab closed, laptop shut. Any
   prompt from Discord means the phone is in hand, so it notifies as always.
 - `stop` typed at the desk stops the turn like a thread's `stop`, with silent notices.
+- **Blocks** (`desk_stream_ui.py`): tool calls in a row collapse into one line ("Ran 4
+  commands, read 2 files"), red if any failed. A test command gets its own block, judged from
+  the suite's summary line. `zipper code review` gets a review block that follows
+  `/api/desk/review` (the job, plus the tester's transcript) and draws the tester working,
+  live, until the verdict. The tester can be followed because `review.tester` gives it a
+  `--session-id` of its own and saves it on the job (`testers`, by round) before it starts.
 - **Pasted or dropped files** are uploaded to the attachments folder and added to the message
   as `attached file saved here: <path>`, the line Discord attachments use; the mirror posts
   them to the thread as files.
