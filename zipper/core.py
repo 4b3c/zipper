@@ -14,7 +14,6 @@ Commands:
     touch <Note> [--date D]     mark a note as worked on
     metric <key> <value>        append a dated row to Metrics/metrics.csv
     metrics                     print the metric history as a table
-    decide "<title>"            scaffold a decision note
     ingest-ics <url|file>       pull a calendar/Canvas ICS feed into Inbox/
                                 --match REGEX keeps only matching events; a URL is
                                 remembered and refetched by `catchup`
@@ -37,7 +36,6 @@ from zipper import testguard   # noqa: E402
 testguard.check(VAULT, 'vault')
 LOGDIR  = os.path.join(VAULT, 'Log')
 METDIR  = os.path.join(VAULT, 'Metrics')
-DECDIR  = os.path.join(VAULT, 'Decisions')
 EVTDIR  = os.path.join(VAULT, 'Events')
 INBOX   = os.path.join(VAULT, 'Inbox')
 METADIR = os.path.join(VAULT, 'Meta')
@@ -49,7 +47,7 @@ SKIP_FILES = {'CLAUDE.md', 'README.md'}
 
 ENUMS = {
     'type':   ['project', 'area', 'topic', 'person', 'life', 'moc',
-               'decision', 'log', 'tasks', 'class', 'reference', 'view',
+               'log', 'tasks', 'class', 'reference', 'view',
                'event'],
     'status': ['active', 'dormant', 'handing-off', 'shipped', 'retired',
                'archived', 'idea', 'past', 'living', 'ongoing',
@@ -68,7 +66,7 @@ DATE_FIELDS  = ['review', 'note_updated', 'since', 'decided', 'debriefed']
 MONTH_FIELDS = ['started', 'ended', 'last_touched', 'shipped', 'target_by', 'met']
 NUM_FIELDS   = ['revenue_to_date', 'paying_users', 'customers', 'team_size', 'target']
 BOOL_FIELDS  = ['revenue_intent', 'open_loop', 'open_problem', 'open_question',
-                'learning', 'dormant_deliberately', 'decision_open']
+                'learning', 'dormant_deliberately']
 
 
 # ------------------------------------------------- frontmatter
@@ -358,7 +356,7 @@ ANCHOR_RE = re.compile(r'\[\[([^\]|]+)')   # keeps the #section; see status
 # vocabulary every module speaks. Name them explicitly so the split stays a
 # split, not a rewrite.
 __all__ = [
-    'HERE', 'VAULT', 'LOGDIR', 'METDIR', 'DECDIR', 'EVTDIR', 'INBOX',
+    'HERE', 'VAULT', 'LOGDIR', 'METDIR', 'EVTDIR', 'INBOX',
     'METADIR', 'METCSV', 'TODAY', 'SKIP_DIRS', 'SKIP_FILES', 'ENUMS',
     'DATE_RE', 'EVT_DT_RE', 'MONTH_RE', 'DATE_FIELDS', 'MONTH_FIELDS',
     'NUM_FIELDS', 'BOOL_FIELDS', 'parse_fm', 'fm_dict', 'as_list', 'dump_fm',

@@ -6,7 +6,7 @@ want to know what zipper can do.
 """
 import argparse
 
-from . import (canvas, chat, conversations, decisions, digest, events, ext, gh, ghapp,
+from . import (canvas, chat, conversations, digest, events, ext, gh, ghapp,
                gcal, google, hours, ics, lint, metrics, runqueue, settings, status, sync, views)
 
 
@@ -73,8 +73,6 @@ def main():
     s = sub.add_parser('metric'); s.add_argument('key'); s.add_argument('value')
     s.add_argument('--date'); s.add_argument('--note'); s.set_defaults(fn=metrics.cmd_metric)
 
-    s = sub.add_parser('decide'); s.add_argument('title'); s.add_argument('--date')
-    s.add_argument('--review-days', type=int, default=90); s.set_defaults(fn=decisions.cmd_decide)
 
     s = sub.add_parser('ingest-ics'); s.add_argument('source')
     s.add_argument('--match', default=None,

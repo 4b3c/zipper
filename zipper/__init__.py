@@ -12,10 +12,10 @@ from . import settings
 # the only place the vault is named.
 settings.apply()
 from . import core
-from .core import (VAULT, INBOX, METADIR, LOGDIR, METDIR, DECDIR, EVTDIR,
+from .core import (VAULT, INBOX, METADIR, LOGDIR, METDIR, EVTDIR,
                    METCSV, ENUMS, iter_notes, read_note, write_note, parse_fm,
                    fm_dict, as_list, title_of, rel, set_field)
 
-__all__ = ['core', 'VAULT', 'INBOX', 'METADIR', 'LOGDIR', 'METDIR', 'DECDIR',
+__all__ = ['core', 'VAULT', 'INBOX', 'METADIR', 'LOGDIR', 'METDIR',
            'EVTDIR', 'METCSV', 'ENUMS', 'iter_notes', 'read_note', 'write_note',
            'parse_fm', 'fm_dict', 'as_list', 'title_of', 'rel', 'set_field']
