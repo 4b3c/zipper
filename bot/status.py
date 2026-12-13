@@ -174,7 +174,7 @@ async def _message(row):
     return thread, thread.get_partial_message(int(row['message_id']))
 
 
-async def start(thread_id, slot='turn', label=''):
+async def start(thread_id, slot='turn', label='', silent=False):
     """A status for this thread and slot. A second `start` while one is showing
     is a message that arrived mid-turn: it waits for the current turn, so say so."""
     async with _lock:
@@ -198,7 +198,7 @@ async def start(thread_id, slot='turn', label=''):
         thread = await resolve_thread(int(thread_id))
         if thread is None:
             return {'ok': False, 'error': 'thread not found'}
-        sent = await thread.send(opening(slot, label))
+        sent = await thread.send(opening(slot, label), silent=silent)
         state[k] = {'thread': str(thread_id), 'slot': slot, 'label': label,
                     'message_id': str(sent.id), 'started': time.time()}
         _save(state)

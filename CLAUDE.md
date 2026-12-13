@@ -40,6 +40,7 @@ Dependencies are allowed where they earn their place; `requirements.txt` lists t
 | `scoops/dashboard/cards/`, `scoops/<name>/cards/` | Built-in cards, and cards a scoop brings |
 | `zipper/web/home.py` | `/`: the page frame and the built-in panels (week, day, queue, Claude, zipper) that cards wrap |
 | `zipper/web/render.py` | The `/views`, `/tasks` and `/canvas` pages, and helpers `home.py` shares |
+| `zipper/web/desk.py` `desk_ui.py`, `zipper/deskstate.py` | `/desk`: chat view over thread conversations, mirrored silently into Discord; presence decides whether a reply pings |
 | `zipper/web/js.py` `css.py` | `TERM_JS`/`TERM_CSS` drive the Claude card; the rest styles the list pages |
 | `zipper/settings.py` `setup.py` | The vault's `settings.json`; `init`, the setup guide's assembly, the Stop hook |
 | `zipper/supervise.py` | `zipper run`: web, nginx, bot and the schedule where there is no systemd |

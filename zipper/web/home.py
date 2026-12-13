@@ -280,7 +280,7 @@ li.crossed .rowtitle{text-decoration:line-through}
 """
 
 
-NAV = ('<nav class="nav"><a href="/tasks">tasks</a><a href="/canvas">canvas</a>'
+NAV = ('<nav class="nav"><a href="/desk">desk</a><a href="/tasks">tasks</a><a href="/canvas">canvas</a>'
        '<a class="gap" href="/views/now">views</a></nav>')
 
 

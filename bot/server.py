@@ -77,10 +77,14 @@ async def handle_send(request: web.Request) -> web.Response:
                     fields[field.name] = await field.text()
             message = fields.get("message", "").strip()
             thread_id = fields.get("thread_id")
+            silent = fields.get("silent") in ("1", "true")
+            ping = fields.get("ping") in ("1", "true")
         else:
             body = await request.json()
             message = body.get("message", "").strip()
             thread_id = body.get("thread_id")
+            silent = bool(body.get("silent"))
+            ping = bool(body.get("ping"))
             file_data = None
             file_name = "file"
 
@@ -105,6 +109,13 @@ async def handle_send(request: web.Request) -> web.Response:
                 }, status=400)
             file_obj = discord.File(io.BytesIO(file_data), filename=file_name)
 
+        # `silent` is Discord's @silent: the message shows and marks the thread
+        # unread, but buzzes nobody. `ping` is the opposite, for a reply to a
+        # desk conversation he has walked away from: it mentions the server's
+        # owner, which notifies him whether or not he is a member of the thread
+        # (a desk thread he has never typed in has no members to notify).
+        if ping and message and getattr(target, "guild", None) and target.guild.owner_id:
+            message = "<@%d> %s" % (target.guild.owner_id, message)
         try:
             last_msg = None
             if message:
@@ -112,9 +123,11 @@ async def handle_send(request: web.Request) -> web.Response:
                 for i, chunk in enumerate(chunks):
                     # attach file to the last chunk only
                     f = file_obj if (i == len(chunks) - 1 and file_obj) else None
-                    last_msg = await asyncio.wait_for(target.send(chunk, file=f), timeout=60)
+                    last_msg = await asyncio.wait_for(
+                        target.send(chunk, file=f, silent=silent), timeout=60)
             else:
-                last_msg = await asyncio.wait_for(target.send(file=file_obj), timeout=60)
+                last_msg = await asyncio.wait_for(target.send(file=file_obj, silent=silent),
+                                                  timeout=60)
             return web.json_response({"ok": True, "message_id": str(last_msg.id)})
         except asyncio.TimeoutError:
             return web.json_response({"error": "send timed out"}, status=504)
@@ -253,10 +266,13 @@ async def handle_thread(request: web.Request) -> web.Response:
         channel = client.get_channel(channel_id)
         if channel is None:
             return web.json_response({"error": f"channel {channel_id} not found"}, status=404)
-        msg = await channel.send(smart_split(message)[0])
+        # `silent`: a thread opened from the dashboard's desk view. He is at the
+        # desk, so neither the starter message nor the thread should buzz his phone.
+        silent = bool(body.get("silent"))
+        msg = await channel.send(smart_split(message)[0], silent=silent)
         thread = await msg.create_thread(name=name, auto_archive_duration=1440)
         for chunk in smart_split(message)[1:]:
-            await thread.send(chunk)
+            await thread.send(chunk, silent=silent)
         return web.json_response({"ok": True, "thread_id": str(thread.id),
                                   "message_id": str(msg.id)})
     except Exception as e:
@@ -340,7 +356,8 @@ async def handle_status(request: web.Request) -> web.Response:
         if body.get("active"):
             if not client.is_ready():
                 return web.json_response({"error": "discord client not ready"}, status=503)
-            res = await status.start(int(thread_id), slot, body.get("label") or "")
+            res = await status.start(int(thread_id), slot, body.get("label") or "",
+                                     silent=bool(body.get("silent")))
         else:
             res = await status.stop(int(thread_id), slot, body.get("label") or "")
         return web.json_response(res)

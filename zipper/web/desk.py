@@ -1,0 +1,296 @@
+"""The desk: a chat view of every conversation, mirrored into Discord as it goes.
+
+**One kind of conversation, two windows onto it.** A desk conversation is an
+ordinary Discord-thread conversation -- headless, `claude -p` per turn through
+`convhead`, keyed on its thread id -- that happens to have been typed into from
+this page. Nothing here starts a tmux pane, so the coupling HISTORY.md removed on
+2026-09-17 (a pane and a thread sharing one session, two processes answering it)
+cannot come back: there is still exactly one process per turn, and the turn lock
+serialises the desk and the phone the same way it serialises two phone messages.
+
+What the page adds over Discord:
+
+- It reads the transcript itself, so tool calls and their results are visible,
+  not just the final reply.
+- A message typed here is mirrored into the thread first (silent, marked with a
+  desk glyph), so picking the conversation up on the phone shows both sides.
+- A new conversation opens its thread silently, so the phone has it from the
+  first message without having buzzed for it.
+- Replies are forwarded by the same Stop hook as always, silently while the page
+  says he is here (`zipper/deskstate.py`), with a ping if he has left.
+
+Any Discord thread can be opened here too, which is how a phone conversation
+comes to the desk: it is the same conversation, so there is nothing to carry.
+"""
+import os, json, time, threading
+
+from .base import *
+from .base import chat, conversations
+from .feed import publish
+from .. import convcore, convhead, deskstate, stopturn
+
+GLYPH = '\U0001F5A5️'      # what marks a desk message in the thread
+TAIL_BYTES = 2_000_000           # first load reads this much of a transcript
+CLIP = 4000                      # tool inputs and results shown, per call
+LIST_MAX = 60
+
+
+# ---------------------------------------------------------------- listing
+
+def rows():
+    """The conversations the desk can open: every thread, newest first.
+
+    `local-` rows are dashboard panes, which have no thread to mirror into; they
+    stay on the terminal card. The title is the cheap one (Claude's own, then the
+    registry's) -- `conv._row_title` can ask Discord, and a list refreshed every
+    few seconds must never wait on the network.
+    """
+    out = []
+    for r in conversations.listing():
+        tid = str(r['thread_id'])
+        if tid.startswith('local-'):
+            continue
+        out.append({'thread_id': tid,
+                    'title': conversations.title(tid) or r.get('title') or 'conversation',
+                    'desk': bool(r.get('desk')),
+                    'running': convhead.turn_running(tid),
+                    'idle_for': r.get('idle_for'),
+                    'tokens': r.get('context_tokens') or 0})
+        if len(out) >= LIST_MAX:
+            break
+    return out
+
+
+# ---------------------------------------------------------------- transcript
+
+def _path(tid):
+    row = conversations.load().get(str(tid)) or {}
+    return convhead.transcript(row.get('session_id') or convcore.session_id(tid))
+
+
+def _clip(s):
+    s = s if isinstance(s, str) else json.dumps(s, indent=1, ensure_ascii=False)
+    return s if len(s) <= CLIP else s[:CLIP] + '\n... (%d more characters)' % (len(s) - CLIP)
+
+
+def _summary(name, inp):
+    """One line saying what a tool call did, the way the terminal prints it."""
+    inp = inp if isinstance(inp, dict) else {}
+    for k in ('description', 'command', 'file_path', 'pattern', 'url', 'prompt', 'query'):
+        v = inp.get(k)
+        if isinstance(v, str) and v.strip():
+            return ' '.join(v.split())[:160]
+    return ''
+
+
+def _result_text(block):
+    c = block.get('content')
+    if isinstance(c, list):
+        c = '\n'.join(b.get('text') or ('[image]' if b.get('type') == 'image' else '')
+                      for b in c if isinstance(b, dict))
+    return _clip(c or '')
+
+
+def _items(row):
+    """What one transcript row puts on screen. Shapes: user, assistant, tool, result."""
+    t = row.get('type')
+    if t == 'queue-operation' and row.get('operation') == 'enqueue':
+        body = (row.get('content') or '').strip()
+        return [{'kind': 'user', 'text': body, 'queued': True}] if body else []
+    if t not in ('user', 'assistant'):
+        return []
+    content = (row.get('message') or {}).get('content')
+    if isinstance(content, str):
+        content = [{'type': 'text', 'text': content}]
+    if not isinstance(content, list):
+        return []
+    out = []
+    if t == 'user':
+        # The harness talking to itself (skill bodies, hook context) carries one
+        # of these markers; see hooks/forward_reply.py:read_turn.
+        meta = row.get('isMeta') or row.get('turnCompanion') or row.get('sourceToolUseID')
+        for b in content:
+            if not isinstance(b, dict):
+                continue
+            if b.get('type') == 'tool_result':
+                out.append({'kind': 'result', 'id': b.get('tool_use_id'),
+                            'text': _result_text(b), 'error': bool(b.get('is_error'))})
+            elif b.get('type') == 'text' and b.get('text', '').strip() and not meta:
+                out.append({'kind': 'user', 'text': b['text'],
+                            'wake': b['text'].lstrip().startswith('<task-notification>')})
+            elif b.get('type') == 'image' and not meta:
+                out.append({'kind': 'user', 'text': '[image]'})
+        return out
+    for b in content:
+        if not isinstance(b, dict):
+            continue
+        if b.get('type') == 'text' and b.get('text', '').strip():
+            out.append({'kind': 'assistant', 'text': b['text']})
+        elif b.get('type') == 'tool_use':
+            out.append({'kind': 'tool', 'id': b.get('id'), 'name': b.get('name') or 'tool',
+                        'summary': _summary(b.get('name'), b.get('input')),
+                        'input': _clip(b.get('input') or {})})
+    return out
+
+
+def log(tid, after=-1):
+    """New transcript items since byte offset `after` (-1: the recent tail).
+
+    Read by byte offset, and only up to the last complete line, because Claude
+    Code is appending to this file while the page polls it: a half-written line
+    is left for the next poll rather than parsed and lost.
+    """
+    p = _path(tid)
+    res = {'items': [], 'offset': 0, 'running': convhead.turn_running(str(tid)),
+           'error': (conversations.load().get(str(tid)) or {}).get('desk_error') or ''}
+    if not p:
+        return res
+    size = os.path.getsize(p)
+    start = after if 0 <= after <= size else max(0, size - TAIL_BYTES)
+    with open(p, 'rb') as fh:
+        fh.seek(start)
+        raw = fh.read(size - start)
+    end = raw.rfind(b'\n')
+    if end < 0:
+        res['offset'] = start
+        return res
+    lines = raw[:end + 1].split(b'\n')
+    if after < 0 and start > 0:
+        lines = lines[1:]               # the seek landed mid-line
+    for ln in lines:
+        try:
+            res['items'].extend(_items(json.loads(ln.decode('utf-8', 'replace'))))
+        except ValueError:
+            continue
+    res['offset'] = start + end + 1
+    return res
+
+
+# ---------------------------------------------------------------- sending
+
+def _fail(tid, err):
+    conversations.touch(str(tid), desk_error=err)
+    publish('status', 'desk        thread %s failed: %s' % (tid, err))
+
+
+def _deliver(tid, text):
+    """Hand a desk message to the conversation, in the background.
+
+    `conversations.deliver` returns on the echo, but a turn already running makes
+    it wait for the lock first, which can be many minutes. The page polls the
+    transcript for the result instead of holding a request open that long.
+    """
+    try:
+        res = conversations.deliver(str(tid), text, 'desk')
+    except Exception as e:
+        res = {'ok': False, 'error': '%s: %s' % (type(e).__name__, e)}
+    if not res.get('ok'):
+        if not convhead.turn_running(str(tid)):
+            chat.discord_typing(False, tid)
+            chat.discord_status(False, tid, label='undelivered')
+        _fail(tid, res.get('error') or 'not delivered')
+    else:
+        publish('status', 'desk        -> thread %s (%s)' % (tid, res.get('state')))
+
+
+def stop(tid):
+    """`stop` typed at the desk: the same as in a thread, but every line silent."""
+    tid = str(tid)
+    if not convhead.turn_running(tid):
+        return {'ok': True, 'stopped': [], 'note': 'nothing is running'}
+    pids = stopturn.stop(tid)
+    chat.discord_typing(False, tid)
+    chat.discord_status(False, tid, label='stopped')
+    chat.discord_send(stopturn.ASK, thread_id=tid, silent=True)
+    return {'ok': True, 'stopped': pids}
+
+
+def send(tid, text):
+    """A message typed at the desk. No `tid` opens a new conversation.
+
+    Order matters: the mirror goes to Discord *before* delivery, so the thread
+    reads in the order things were said even when the reply is fast.
+    """
+    text = (text or '').strip()
+    if not text:
+        return {'ok': False, 'error': 'empty message'}
+    if not chat.discord_on():
+        return {'ok': False, 'error': 'the discord scoop is off; the desk mirrors into Discord'}
+    if not tid:
+        title = ' '.join(text.split())[:60] or 'desk conversation'
+        try:
+            r = chat._bot('/thread', {'message': '%s %s' % (GLYPH, text), 'name': title,
+                                      'silent': True}, timeout=30)
+        except Exception as e:
+            return {'ok': False, 'error': 'could not open a thread: %s' % e}
+        if not r.get('ok'):
+            return {'ok': False, 'error': r.get('error') or 'could not open a thread'}
+        tid = str(r['thread_id'])
+        conversations.touch(tid, title=title, desk=True)
+    else:
+        tid = str(tid)
+        if not conversations.load().get(tid):
+            return {'ok': False, 'error': 'no such conversation'}
+        if stopturn.is_stop(text):
+            return dict(stop(tid), thread_id=tid)
+        try:
+            chat.discord_send('%s %s' % (GLYPH, text), thread_id=tid, silent=True)
+        except Exception as e:
+            # The mirror is for the phone; the desk still has the message, so a
+            # Discord hiccup must not cost the turn. Said on the page instead.
+            publish('status', 'desk        mirror to %s failed: %s' % (tid, e))
+    conversations.touch(tid, desk_error='')
+    body = stopturn.take_note(tid) + text
+    chat.discord_typing(True, tid)
+    chat.discord_status(True, tid, silent=True)
+    deskstate.mark(tid, True)       # he just typed: he is here
+    threading.Thread(target=_deliver, args=(tid, body), daemon=True).start()
+    return {'ok': True, 'thread_id': tid}
+
+
+# ---------------------------------------------------------------- routes
+
+def get(handler):
+    """GET /desk and /api/desk/*. True if handled."""
+    path, _, query = handler.path.partition('?')
+    q = urllib.parse.parse_qs(query)
+    if path == '/desk':
+        from .desk_ui import page
+        handler._send(200, page())
+    elif path == '/api/desk/list':
+        handler._send(200, json.dumps({'conversations': rows()}), 'application/json')
+    elif path == '/api/desk/log':
+        tid = (q.get('t') or [''])[0]
+        try:
+            after = int((q.get('after') or ['-1'])[0])
+        except ValueError:
+            after = -1
+        handler._send(200, json.dumps(log(tid, after) if tid else {'items': []}),
+                      'application/json')
+    else:
+        return False
+    return True
+
+
+def post(handler):
+    """POST /api/desk/*. True if handled."""
+    path = handler.path.split('?')[0]
+    if not path.startswith('/api/desk/'):
+        return False
+    n = int(handler.headers.get('Content-Length', 0) or 0)
+    try:
+        body = json.loads(handler.rfile.read(n).decode('utf-8') or '{}') if n else {}
+    except ValueError:
+        body = {}
+    if path == '/api/desk/send':
+        res = send(body.get('thread_id') or '', body.get('text') or '')
+    elif path == '/api/desk/presence':
+        if body.get('thread_id'):
+            deskstate.mark(body['thread_id'], bool(body.get('here')))
+        res = {'ok': True}
+    else:
+        handler._send(404, json.dumps({'ok': False, 'error': 'no such route'}),
+                      'application/json')
+        return True
+    handler._send(200 if res.get('ok') else 400, json.dumps(res), 'application/json')
+    return True
