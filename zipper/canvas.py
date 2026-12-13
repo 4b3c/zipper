@@ -194,7 +194,7 @@ def _html_to_text(h):
     return t.strip()[:DESC_CAP]
 
 def _canvas_courses():
-    """{canvas_course_id: 'CSE 423'} from Classes/ frontmatter.
+    """{canvas_course_id: 'CSE 423'} from class-note frontmatter (type: class, anywhere).
 
     Mapped by explicit id, never by matching course titles -- Canvas calls
     CSE 423 "Capstone Project I", which no name-matching would ever resolve.

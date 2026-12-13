@@ -133,7 +133,7 @@ def events(before, after):
 
 def target(row, notes):
     """The project a course's work lands in: the first `feeds:` entry on the
-    `Classes/` note whose `code` appears in the row."""
+    class note whose `code` appears in the row."""
     text = row.get('text', '').replace(' ', '')
     for title, d in notes:
         if d.get('type') == 'class' and d.get('code'):
