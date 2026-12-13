@@ -134,6 +134,7 @@ python3 -m zipper <command>          # --help lists everything
 | `conversations` | List live Claude conversations |
 | `ghapp` / `ext` | The bot's GitHub identity / build and sign the extension |
 | `lint` | Validate all frontmatter. **Run before finishing** |
+| `dupes [--min-notes N] [--threshold F] [--json]` | Sentences copied across notes (word 5-gram overlap); an index and its own part may share one |
 | `init <path>` / `setup done\|remaining` | Make a whole zipper (vault with a setup guide, config, backup, compose) / work through the guide |
 | `scoop list\|info\|enable\|disable` | Which scoops are on |
 | `settings get\|set\|check\|migrate` / `secret NAME` | The vault's `settings.json` / put a secret in `.env` through a one-time page |
