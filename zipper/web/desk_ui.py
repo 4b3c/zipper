@@ -36,7 +36,7 @@ button:hover{border-color:var(--dim)}
 #top{padding:10px 18px;border-bottom:1px solid var(--line);display:flex;gap:10px;align-items:center;min-height:46px}
 #top .title{flex:1;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 #top .state{font-size:13px;color:var(--dim)}
-#log{flex:1;overflow-y:auto;padding:16px 18px 24px}
+#log{flex:1;overflow-y:auto;padding:16px 18px 24px;overflow-anchor:none}
 #log .inner{max-width:860px;margin:0 auto}
 .msg{margin:14px 0}
 .msg.user{background:var(--me);border-radius:10px;padding:8px 12px;white-space:pre-wrap;word-wrap:break-word}
@@ -234,9 +234,13 @@ function edge(note){
   if (!e) { e = document.createElement('div'); e.className = 'edge'; inner.prepend(e); }
   e.textContent = note || (S.start > 0 ? 'Scroll up for earlier messages' : 'Start of the conversation');
 }
+// `#log` has `overflow-anchor: none`: earlier() keeps the reader's place itself,
+// and the browser's own anchoring on top of that moved the page twice as far.
 async function earlier(){
   if (!S.tid || S.loadingUp || !(S.start > 0)) return;
+  if (Date.now() - (S.upFailed || 0) < 5000) return;     // a failed load waits before trying again
   S.loadingUp = true;
+  let ok = false;
   const tid = S.tid, log = $('#log'), inner = $('#log .inner');
   try {
     const d = await api('/api/desk/log?t=' + encodeURIComponent(tid) + '&before=' + S.start);
@@ -250,10 +254,10 @@ async function earlier(){
     const at = first ? first.nextSibling : inner.firstChild;   // fixed once, so order holds
     while (box.firstChild) inner.insertBefore(box.firstChild, at);
     log.scrollTop += log.scrollHeight - h;
-    S.start = d.start; edge();
-  } catch (e) {} finally { S.loadingUp = false; }
+    S.start = d.start; edge(); ok = true;
+  } catch (e) { S.upFailed = Date.now(); } finally { S.loadingUp = false; }
   // A chunk of nothing but tool noise draws nothing; keep going until something shows.
-  if (S.tid === tid && log.scrollTop < 300 && S.start > 0) earlier();
+  if (ok && S.tid === tid && log.scrollTop < 300 && S.start > 0) earlier();
 }
 $('#log').addEventListener('scroll', () => { if ($('#log').scrollTop < 300) earlier(); }, {passive: true});
 
