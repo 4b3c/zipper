@@ -58,17 +58,6 @@ FROM "Projects"
 WHERE blocked_by OR open_loop = true
 ```
 
-## Decisions coming due
-
-```dataview
-TABLE status, decided, review, confidence
-FROM "Decisions"
-WHERE review
-SORT review ASC
-```
-
-Open one and read *What would change my mind*. Has any of it happened?
-
 ## Everything under review, anywhere
 
 ```dataview

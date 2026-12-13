@@ -370,7 +370,7 @@ project in two threads at once; if that becomes a problem, the lock belongs in `
 
 `zipper/fanout.py`, run by the vault's `pre-commit` hook. When a staged note changes `status`,
 `stage`, `revenue_to_date`, `paying_users` or `customers`, it lists every line in an undated
-note (not `log`, `tasks`, `event`, `decision` or `view`) that links that note, and the hook
+note (not `log`, `tasks`, `event` or `view`) that links that note, and the hook
 refuses the commit until it is re-run with `ZIPPER_FANOUT_CHECKED=1`. The point is the list:
 copies of a fact elsewhere go stale silently, and an edit-date freshness check passes them.
 Staged notes are listed too, since a note its own commit edited can still carry the old value.

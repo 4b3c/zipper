@@ -106,9 +106,8 @@ The engine creates and owns four things, and nothing else:
 - `Metrics/metrics.csv` — numbers, append-only (`zipper metric`).
 
 **Everything else is {{OWNER}}'s to arrange.** There are no required folders. Some commands
-write to a conventional place (`zipper decide` into `Decisions/`, `zipper event` into
-`Events/`, tasks are read from `Tasks/`), and those folders appear when first used. Decide
-the rest together and write it down in §8, so the next conversation doesn't reinvent it.
+write to a conventional place (`zipper event` into `Events/`, tasks are read from
+`Tasks/`), and those folders appear when first used. Decide the rest together and write it down in §8, so the next conversation doesn't reinvent it.
 
 **Frontmatter.** Every note starts with YAML frontmatter holding at least `type` and
 `status`. `zipper lint` checks it and lists the allowed values. A few fields do real work:
@@ -123,7 +122,7 @@ the note so it says what is true. No dated section for a state that ended, no "w
 Y", no superseded plan, no "as of" snapshot. A past event stays only as a plain fact that
 still explains the present. **The one exception** is a mistake that is easy to make again:
 write it as the current state and why not the obvious alternative, never as a story.
-`Log/`, `Events/`, `Decisions/` and `Metrics/` are records of what happened and stay as
+`Log/`, `Events/` and `Metrics/` are records of what happened and stay as
 written.
 
 **One home per fact.** A number or status lives in one place -- money, stage and `status` in
@@ -196,7 +195,8 @@ the one flag that needs an answer from the operator: ask how the meeting went ag
 they wanted from it, write that down, and turn follow-ups into tasks.
 
 **"Log X" means X's own command**, not a line in `Log/`: hours go to `zipper hours`, a number
-to `zipper metric`, a decision to `zipper decide`. A log line saying what the time went to
+to `zipper metric`; a decision is a sentence in the note it's about. A log line saying
+what the time went to
 is right as well, never instead. `zipper hours add` always takes `--note`: an hour with no
 description is one nobody can account for later.
 

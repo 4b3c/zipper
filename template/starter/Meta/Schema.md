@@ -13,8 +13,8 @@ Keep it small enough to maintain — a field nobody queries should be deleted.
 
 | Field | Values |
 |---|---|
-| `type` | `project` · `area` · `topic` · `person` · `life` · `moc` · `decision` · `log` · `tasks` · `class` · `reference` · `view` · `event` |
-| `status` | `active` · `dormant` · `handing-off` · `shipped` · `retired` · `archived` · `idea` · `past` · `living` · `ongoing` (decisions and events have their own, below) |
+| `type` | `project` · `area` · `topic` · `person` · `life` · `moc` · `log` · `tasks` · `class` · `reference` · `view` · `event` |
+| `status` | `active` · `dormant` · `handing-off` · `shipped` · `retired` · `archived` · `idea` · `past` · `living` · `ongoing` (events have their own, below) |
 | `tags` | Free-form |
 | `note_updated` | Auto: when the file was last edited |
 
@@ -67,21 +67,6 @@ picked up.
 2. **A `0` beats a blank.** Absent fields are invisible to queries.
 3. **`dormant` is a legitimate answer** — better than a note rotting as `active`.
 4. **A `review:` date is a promise.** Don't write one you won't keep.
-
-## Decisions
-
-In `Decisions/`, scaffolded by `zipper decide "title"`.
-
-| Field | Meaning |
-|---|---|
-| `status` | `open` · `settled` · `superseded` · `reversed` |
-| `decided` | `YYYY-MM-DD` |
-| `review` | Required — a decision with no review date is an opinion |
-| `confidence` | `low`/`medium`/`high`, at the time |
-| `reversible` | `true`/`false` — cheap-to-undo decisions deserve less agonising |
-| `affects` | `[My App, Career]` |
-
-The load-bearing part is the **What would change my mind** section.
 
 ## Events
 
