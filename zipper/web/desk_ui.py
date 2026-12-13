@@ -213,7 +213,12 @@ async function poll(){
     if (S.offset < 0) { S.stream.reset(); REVIEWS.length = 0; }
     d.items.forEach(it => S.stream.add(it));
     S.offset = d.offset;
-    if (d.start != null && S.start == null) { S.start = d.start; edge(); }
+    if (d.start != null && S.start == null) {
+      S.start = d.start; edge();
+      // The tail can be mostly tool output that draws next to nothing, leaving
+      // nothing to scroll and so no scroll event: fill the view from here.
+      if ($('#log').scrollTop < 300) setTimeout(earlier, 0);
+    }
     S.pending.forEach(p => $('#log .inner').appendChild(p.el));
     if (stick && (d.items.length || S.pending.length)) $('#log').scrollTop = 1e9;
     S.running = d.running;
