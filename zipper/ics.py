@@ -180,7 +180,7 @@ def parse_ics(text):
     return events
 
 def _known_codes():
-    """Course codes from Classes/ — e.g. {'CSE423': 'CSE 423'}."""
+    """Course codes from class notes (type: class, anywhere) — e.g. {'CSE423': 'CSE 423'}."""
     out = {}
     for q in iter_notes():
         d = fm_dict(read_note(q)[0])

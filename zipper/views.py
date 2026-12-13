@@ -96,8 +96,10 @@ APP_RE = re.compile(r'^\s*-\s+(.+?)\s*(?=\[[a-z_]+::)')
 def applications():
     """The internship list is prose with inline fields, not frontmatter, so it
     needs its own tiny parser. Anything without a [status::] is commentary."""
-    p = os.path.join(VAULT, 'Areas', 'Internship Applications.md')
-    if not os.path.exists(p):
+    # Found by name, not path: the owner moves notes between folders.
+    p = next((q for q in iter_notes()
+              if os.path.basename(q) == 'Internship Applications.md'), None)
+    if not p:
         return []
     out = []
     for line in open(p, encoding='utf-8'):
@@ -202,7 +204,8 @@ def build_views():
     V['classes'] = _view(
         'Classes this semester', ['Class', 'Code', 'Status'],
         sorted([[_link(d['_title']), d.get('code', ''), d.get('status', '')]
-                for d in notes if d.get('type') == 'class'], key=lambda r: r[1]),
+                for d in notes if d.get('type') == 'class'
+                and d.get('status') != 'past'], key=lambda r: r[1]),
         empty='No classes.')
 
     school = ('CSE', 'FSE', 'Capstone', 'Networks')
