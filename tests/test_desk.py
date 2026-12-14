@@ -402,5 +402,49 @@ class StatsTest(unittest.TestCase):
         srv.close()
 
 
+class PruneAttachments(unittest.TestCase):
+    def setUp(self):
+        self.base = tempfile.mkdtemp(dir=TMP)
+        self.root = os.path.join(self.base, 'attach')
+        os.makedirs(self.root)
+
+    def _folder(self, name, age):
+        d = os.path.join(self.root, name)
+        os.makedirs(d)
+        f = os.path.join(d, 'photo.png')
+        open(f, 'w').write('x')
+        t = time.time() - age
+        os.utime(f, (t, t))
+        os.utime(d, (t, t))
+        return d
+
+    def test_old_removed_fresh_kept_links_not_followed(self):
+        old = self._folder('111', desk.ATTACH_MAX_AGE + 3600)
+        fresh = self._folder('desk-1-abc', 3600)
+        # Something outside the dir, old, reached through a link: never touched.
+        outside = os.path.join(self.base, 'outside')
+        os.makedirs(outside)
+        keep = os.path.join(outside, 'keep.txt')
+        open(keep, 'w').write('x')
+        t = time.time() - 30 * 86400
+        os.utime(keep, (t, t)); os.utime(outside, (t, t))
+        os.symlink(outside, os.path.join(self.root, 'link'))
+        removed = desk.prune_attachments(self.root)
+        self.assertEqual(removed, ['111'])
+        self.assertFalse(os.path.exists(old))
+        self.assertTrue(os.path.exists(fresh))
+        self.assertTrue(os.path.islink(os.path.join(self.root, 'link')))
+        self.assertTrue(os.path.exists(keep))
+        self.assertTrue(os.path.isdir(self.root))
+
+    def test_one_fresh_file_keeps_the_folder(self):
+        d = self._folder('222', desk.ATTACH_MAX_AGE + 3600)
+        open(os.path.join(d, 'new.txt'), 'w').write('x')
+        self.assertEqual(desk.prune_attachments(self.root), [])
+
+    def test_missing_dir_is_nothing(self):
+        self.assertEqual(desk.prune_attachments(os.path.join(self.base, 'gone')), [])
+
+
 if __name__ == '__main__':
     unittest.main()

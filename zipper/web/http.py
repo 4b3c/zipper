@@ -718,6 +718,10 @@ def conversation_reaper():
                     print('[reaper] archive %s: %s' % (tid, e))
         except Exception as e:
             print('[reaper] %s' % e)
+        try:
+            desk.prune_daily()
+        except Exception as e:
+            print('[reaper] prune: %s' % e)
 
 
 def main():
