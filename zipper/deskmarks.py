@@ -167,7 +167,7 @@ def _num(v):
 
 def classified(tid, since, needs, urgent=False, settle=False, now=None):
     """The titler's verdict on a finished turn (`zipper/titler.py`). Returns what
-    it did: 'stale', 'needs', 'settled' or 'quiet'.
+    it did: 'stale', 'needs', 'urgent', 'settled' or 'quiet'.
 
     `since` is when the classified turn's last prompt reached the transcript. A
     message recorded after it -- his, a wakeup's, a peer's -- means a newer turn
@@ -186,10 +186,16 @@ def classified(tid, since, needs, urgent=False, settle=False, now=None):
             return 'stale'
         if _num(rec.get('sent_at')) > since or _num(rec.get('msg_at')) > since:
             return 'stale'
-        if needs or urgent:
+        if needs:
             rec.update(needs=True, needs_at=now, urgent=bool(urgent))
             _wake(rec)
             return 'needs'
+        # Time-critical but asking nothing (a reminder, an FYI with a deadline):
+        # it comes back like any finished turn, with the unseen dot that reading
+        # clears, and is never settled -- but it is not his to answer, so no amber.
+        if urgent:
+            _wake(rec)
+            return 'urgent'
         if (settle and not rec.get('needs') and not rec.get('pinned_at')
                 and not rec.get('settled_at')):
             rec.update(settled_at=now, snoozed_until=None)
@@ -214,7 +220,8 @@ def act(tid, action, until=None, state=None, now=None):
         elif action == 'unpin':
             rec['pinned_at'] = None
         elif action == 'settle':
-            rec.update(settled_at=now, pinned_at=None, snoozed_until=None)
+            # Settling is his answer to whatever it was asking: it is handled.
+            rec.update(settled_at=now, pinned_at=None, snoozed_until=None, needs=False, urgent=False)
         elif action == 'unsettle':
             rec['settled_at'] = None
         elif action == 'snooze':

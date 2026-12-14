@@ -67,9 +67,10 @@ title. Return it unchanged unless the conversation's subject has clearly changed
 it is a raw fragment of a message, a URL, or a placeholder such as a date or time.
 
 needs: true only if ZIPPER's last reply asks him a question, wants a decision or \
-approval from him, or says it is waiting on something from him. A status report, a \
-summary or "done" is false. A rhetorical question, or one answered in the same reply, \
-is false.
+approval from him, or says it is waiting on something from him before it can go on. \
+A status report, a summary or "done" is false. A plan of what Zipper will do next is \
+false. A reminder or a list of things he has to do is false: it tells him, it does \
+not ask him. A rhetorical question, or one answered in the same reply, is false.
 
 urgent: true only if ZIPPER's last reply flags something time-critical for him: a \
 deadline today or tomorrow, something broken, money at risk.

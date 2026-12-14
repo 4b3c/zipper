@@ -214,12 +214,19 @@ class Settle(Base):
         self.pass_thread('201')
         self.assertEqual(titler.handle({'tid': '201', 'origin': 'pass'}, answer(needs=True)), 'needs')
         self.pass_thread('202')
-        self.assertEqual(titler.handle({'tid': '202', 'origin': 'topic'}, answer(urgent=True)), 'needs')
+        # Urgent but asking nothing: kept out of Settled, but no amber dot.
+        self.assertEqual(titler.handle({'tid': '202', 'origin': 'topic'}, answer(urgent=True)), 'urgent')
         for tid in ('201', '202'):
             self.assertFalse(deskmarks.get(tid).get('settled_at'))
-            self.assertTrue(deskmarks.get(tid)['needs'])
-        self.assertTrue(deskmarks.get('202')['urgent'])
+        self.assertTrue(deskmarks.get('201')['needs'])
+        self.assertFalse(deskmarks.get('202').get('needs'))
         self.archive.assert_not_called()
+
+    def test_settling_clears_needs(self):
+        self.pass_thread('203')
+        titler.handle({'tid': '203', 'origin': 'pass'}, answer(needs=True))
+        deskmarks.act('203', 'settle')
+        self.assertFalse(deskmarks.get('203')['needs'])
 
     def test_wakeup_turn_settles_but_his_or_unknown_never(self):
         self.thread('210', [user('[zipper later] check the build'), asst('Build is green.')])
