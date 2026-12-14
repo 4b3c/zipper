@@ -50,6 +50,11 @@ class Origin(unittest.TestCase):
         self.assertEqual(o['origin'], 'later')
         self.assertEqual(o['title'], 'Wakeup: Title backfill finished: check the log')
 
+    def test_stop_note_keeps_his_words(self):
+        from zipper import stopturn
+        o = desk_origin.origin(stopturn.NOTE + 'do the other thing')
+        self.assertEqual((o['origin'], o['said']), ('stopped', 'do the other thing'))
+
     def test_review_verdict(self):
         o = desk_origin.origin('[review] APPROVED, merged and live: X (PR #1, round 1 of 3)\n\nTester:\nok')
         self.assertEqual((o['origin'], o['title']), ('review', 'Review: APPROVED, merged and live: X (PR #1, round 1 of 3)'))

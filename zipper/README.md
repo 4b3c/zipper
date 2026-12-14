@@ -321,7 +321,8 @@ tmux pane is involved, so the pane/thread coupling in HISTORY.md (2026-09-17) st
   prompt from Discord means the phone is in hand, so it notifies as always.
 - `stop` typed at the desk stops the turn like a thread's `stop`, with silent notices.
 - **Prompts he didn't type** (`desk_origin.py`): a scheduled pass, a topic run or check, a
-  peer zipper's report, a `zipper later` wakeup and a review verdict are each a collapsed block
+  peer zipper's report, a `zipper later` wakeup, a review verdict and the note before his
+  message after he stops a turn are each a collapsed block
   with a one-line title. They are recognised by each sender's fixed first line (the delivery
   record is pruned after hours; a transcript is read for as long as it exists), and
   `tests/test_desk_origin.py` builds each from its sender's template so a reworded one fails
