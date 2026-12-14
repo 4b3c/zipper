@@ -321,6 +321,10 @@ def _mark_end(thread_id, out, t0):
                 from . import turnstatus
                 failed = turnstatus.api_error(thread_id)
         deskmarks.turn_ended(thread_id, failed)
+        if not failed:
+            # Titled and read for needs-you after the turn, never during it.
+            from . import titler
+            titler.request(thread_id)
     except Exception:
         pass
 

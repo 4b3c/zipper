@@ -807,7 +807,9 @@ def deliver(thread_id, text, source='discord'):
     """
     from . import convhead          # imported here: convhead imports this module
     mark_message(thread_id, source)
-    note_delivery(thread_id, text, 'desk' if source == 'desk' else 'discord')
+    # The real door, not just desk-or-not: the titler settles a turn only when no
+    # prompt in it was his (`zipper/titler.py`). The reply hook asks only "all desk?".
+    note_delivery(thread_id, text, source or 'discord')
     r = convhead.deliver(thread_id, text, wait='echo')
     if not r.get('ok'):
         clear_delivery(thread_id, text)

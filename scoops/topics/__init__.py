@@ -543,6 +543,8 @@ def _tell(topic, sid, message, files=()):
         # `topic` on the row: replying here is talking about the topic, so while the
         # thread is warm the next check and a peer's message come here, not a new one.
         conversations.touch(tid, title=title, session_id=sid, session_fixed=True, topic=topic)
+        from zipper import titler
+        titler.request(tid, origin='topic')     # named, and settled if it needs nothing
     except Exception as e:
         print('topic %s: could not post to Discord: %s' % (topic, e))
         return

@@ -3,9 +3,10 @@
     pinned    his pins, in the order he pinned them
     working   a turn is running; newest message first
     active    the rest, by when each last came back: his last message (either
-              door) or the last turn's end, whichever is later
+              door), the last turn's end, or the titler marking it needs-you,
+              whichever is latest
     snoozed   a manual snooze, or a pending `zipper later` wakeup; by wake time
-    settled   his mark-done, newest first
+    settled   his mark-done, or a quiet scheduled turn (`zipper/titler.py`); newest first
 
 Shelves are derived on every read from three records, none copied: the
 registry (`conversations.listing`), the turn lock (`convhead.turn_running`), and
@@ -60,7 +61,10 @@ def place(row, rec, job, running, now):
     viewed = _num(rec.get('last_viewed'))
     woke = snooze if 0 < snooze <= now else 0
     unseen = bool(rec.get('unread')) or turn_end > viewed or woke > viewed
-    came = max(_num(rec.get('msg_at')), turn_end, woke, _num(row.get('last')))
+    # A reply that wants him is a return in its own right: it goes to the top
+    # of Active when the titler marks it, not only when the turn ended.
+    asked = _num(rec.get('needs_at')) if rec.get('needs') else 0
+    came = max(_num(rec.get('msg_at')), turn_end, woke, asked, _num(row.get('last')))
     out = {'thread_id': tid, 'title': row.get('title') or 'conversation',
            'desk': bool(row.get('desk')), 'tokens': row.get('tokens') or 0,
            'pinned': bool(rec.get('pinned_at')), 'settled': bool(rec.get('settled_at')),
@@ -111,8 +115,8 @@ def rows(active=ACTIVE_PAGE, settled=SETTLED_PAGE, current=''):
     wherever it sits (it may be on a page not yet shown).
 
     `local-` rows are dashboard panes, which have no thread to mirror into; they
-    stay on the terminal card. The title is the cheap one (Claude's own, then the
-    registry's) -- `conv._row_title` can ask Discord, and a list refreshed every
+    stay on the terminal card. The title is the cheap one (the titler's, then
+    Claude's own, then the registry's) -- `conv._row_title` can ask Discord, and a list refreshed every
     few seconds must never wait on the network.
     """
     base = []
