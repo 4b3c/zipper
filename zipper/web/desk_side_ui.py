@@ -1,0 +1,242 @@
+"""The desk's sidebar: shelves, status dots, row menu, shortcuts and undo.
+
+The shelves and dots are decided on the server (`desk_list.py`); this draws
+them and sends his choices back (`/api/desk/mark`). Snooze times are computed
+here, in the browser's timezone, and sent as an absolute timestamp, because the
+browser is where his clock is.
+
+Loaded before the chat script, so it only declares: `S`, `$` and `api` belong to
+the chat script and are read at call time, never at load.
+"""
+
+SIDE_CSS = r"""
+:root{--amber:#b8860b;--bad:#c0392b}
+@media(prefers-color-scheme:dark){:root{--amber:#d9a441;--bad:#e5685a}}
+.shelf{display:flex;gap:6px;font-size:11px;text-transform:uppercase;letter-spacing:.06em;color:var(--dim);padding:12px 8px 3px}
+.shelf i{font-style:normal;opacity:.7}
+.conv{display:flex;align-items:flex-start;gap:7px;padding:6px 6px 6px 8px;border-radius:6px;cursor:pointer;color:var(--fg);text-decoration:none}
+.conv:hover,.conv.menu{background:var(--me)}
+.conv.on,.conv.on:hover{background:var(--sel)}
+.conv .body{flex:1;min-width:0}
+.conv .t{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-size:14px}
+.conv .m{font-size:12px;color:var(--dim);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.conv.dim .t{opacity:.72}
+.conv .sdot{width:7px;height:7px;border-radius:50%;flex:none;margin-top:8px}
+.sdot.working{background:var(--dim);animation:pulse 1.4s ease-in-out infinite}
+.sdot.unseen{background:var(--ok)}
+.sdot.needs{background:var(--amber)}
+.sdot.failed{background:var(--bad)}
+@keyframes pulse{0%,100%{opacity:.2}50%{opacity:1}}
+.conv .act{visibility:hidden;border:0;background:none;padding:0 3px;color:var(--dim);font-size:16px;line-height:20px}
+.conv:hover .act,.conv.menu .act{visibility:visible}
+.conv .act:hover{color:var(--fg)}
+#list .more{display:block;width:calc(100% - 16px);margin:4px 8px;font-size:12px;color:var(--dim);background:none;border:1px dashed var(--line)}
+#list .none{color:var(--dim);font-size:13px;padding:12px 8px}
+#rowmenu{position:fixed;z-index:30;background:var(--card);border:1px solid var(--line);border-radius:8px;box-shadow:0 6px 24px rgba(0,0,0,.18);padding:4px;min-width:200px;font-size:13px}
+#rowmenu button{display:flex;gap:12px;width:100%;border:0;background:none;text-align:left;padding:5px 8px;border-radius:5px}
+#rowmenu button:hover{background:var(--me)}
+#rowmenu kbd,#keys kbd{margin-left:auto;font:12px ui-monospace,SFMono-Regular,Menlo,monospace;color:var(--dim)}
+#rowmenu .sep{height:1px;background:var(--line);margin:4px 2px}
+#rowmenu .lab{font-size:11px;color:var(--dim);padding:4px 8px 2px;text-transform:uppercase;letter-spacing:.06em}
+#toast{position:fixed;left:16px;bottom:16px;z-index:31;background:var(--fg);color:var(--bg);border-radius:8px;padding:7px 12px;font-size:13px;display:flex;gap:12px;align-items:center}
+#toast button{background:none;border:0;color:inherit;text-decoration:underline;padding:0}
+#keys{position:fixed;inset:0;z-index:40;background:rgba(0,0,0,.35);display:flex;align-items:center;justify-content:center}
+#keys .box{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:14px 18px;min-width:320px;font-size:14px}
+#keys .box div{display:flex;gap:24px;padding:3px 0}
+#keys h3{margin:0 0 8px;font-size:15px}
+#keys p{margin:10px 0 0;color:var(--dim);font-size:12px;max-width:320px}
+"""
+
+SIDE_JS = r"""
+var SIDE = {active: 40, settled: 10, order: [], rows: {}, undo: null, menu: '', hold: '', now: 0, keynav: false};
+var SIDE_STEP = {active: 40, settled: 10};
+
+function shortWhen(ts){
+  if (!ts) return '';
+  const d = new Date(ts * 1000), t = new Date(), hm = d.toLocaleTimeString(undefined, {hour: '2-digit', minute: '2-digit'});
+  if (d.toDateString() === t.toDateString()) return hm;
+  const tom = new Date(t); tom.setDate(t.getDate() + 1);
+  if (d.toDateString() === tom.toDateString()) return 'tomorrow ' + hm;
+  return d.toLocaleDateString(undefined, {weekday: 'short', month: 'short', day: 'numeric'}) + ' ' + hm;
+}
+
+function rowHtml(c){
+  const dot = c.needs ? 'needs' : c.failed ? 'failed' : c.working ? 'working' : c.unseen ? 'unseen' : '';
+  const tip = {needs: 'Needs you', failed: 'Last turn failed: ' + c.failed, working: 'Working', unseen: 'New since you looked'}[dot] || '';
+  let m;
+  if (c.shelf === 'snoozed') m = (c.wake ? (c.note || c.after ? 'wakeup ' : 'wakes ') + shortWhen(c.wake) : 'wakeup after a command') + (c.note ? ' · ' + c.note : '');
+  else if (c.shelf === 'settled') m = 'settled ' + ago(SIDE.now - c.at);
+  else m = (c.working ? 'working' : c.failed ? 'failed · ' + ago(SIDE.now - c.at) : ago(SIDE.now - c.at)) + (c.desk ? ' · desk' : '') + (c.tokens ? ' · ' + Math.round(c.tokens / 1000) + 'k' : '');
+  const cls = 'conv' + (c.thread_id === S.tid ? ' on' : '') + (c.dim ? ' dim' : '') + (SIDE.menu === c.thread_id ? ' menu' : '');
+  return `<a class="${cls}" href="#${esc(c.thread_id)}" data-t="${esc(c.thread_id)}"><span class="sdot ${dot}" title="${esc(tip)}"></span>
+     <div class="body"><div class="t">${esc(c.title)}</div><div class="m">${esc(m)}</div></div>
+     <button class="act" title="Actions (right-click)" tabindex="-1">⋯</button></a>`;
+}
+
+async function loadList(){
+  const d = await api('/api/desk/list?active=' + SIDE.active + '&settled=' + SIDE.settled + '&t=' + encodeURIComponent(S.tid || ''));
+  if (!d.shelves) return;
+  SIDE.now = d.now; SIDE.rows = {}; SIDE.order = [];
+  let html = '';
+  d.shelves.forEach(sh => {
+    if (!sh.total) return;
+    html += '<div class="shelf">' + esc(sh.title) + ' <i>' + sh.total + '</i></div>';
+    sh.rows.forEach(c => { SIDE.rows[c.thread_id] = c; SIDE.order.push(c.thread_id); html += rowHtml(c); });
+    if (sh.rows.length < sh.total) html += '<button class="more" data-shelf="' + sh.key + '">Show more (' + (sh.total - sh.rows.length) + ')</button>';
+  });
+  if (d.current) SIDE.rows[d.current.thread_id] = d.current;
+  $('#list').innerHTML = html || '<div class="none">No conversations yet.</div>';
+  const cur = SIDE.rows[S.tid];
+  $('#top .title').textContent = cur ? cur.title : (S.tid ? 'conversation' : 'New conversation');
+}
+
+// He has this thread in front of him: open, and the tab visible. A thread he
+// just marked unread is held until he opens one again, or the next beat would
+// mark it read under him.
+function seenNow(){
+  if (S.tid && S.tid !== SIDE.hold && document.visibilityState === 'visible')
+    api('/api/desk/presence', {thread_id: S.tid, here: true, seen: true});
+}
+
+// ---- snooze presets, in his own timezone
+function presets(){
+  const now = new Date(), at = (d, h) => { const x = new Date(d); x.setHours(h, 0, 0, 0); return x; };
+  const tom = new Date(now); tom.setDate(now.getDate() + 1);
+  let eve = at(now, 18), eveL = 'Today 18:00';
+  if (eve <= now) { eve = at(tom, 18); eveL = 'Tomorrow 18:00'; }
+  const mon = new Date(now); mon.setDate(now.getDate() + (((8 - now.getDay()) % 7) || 7));
+  return [['1 hour', +now + 36e5], ['3 hours', +now + 3 * 36e5], [eveL, +eve],
+          ['Tomorrow 09:00', +at(tom, 9)], ['Monday 09:00', +at(mon, 9)]];
+}
+
+function closeMenu(){ $('#rowmenu')?.remove(); if (SIDE.menu) { document.querySelector('.conv.menu')?.classList.remove('menu'); SIDE.menu = ''; } }
+
+function openMenu(tid, x, y){
+  closeMenu();
+  const c = SIDE.rows[tid]; if (!c) return;
+  SIDE.menu = tid;
+  document.querySelector('.conv[data-t="' + CSS.escape(tid) + '"]')?.classList.add('menu');
+  const b = (label, key, fn) => { const e = document.createElement('button'); e.innerHTML = esc(label) + '<kbd>' + esc(key) + '</kbd>'; e.onclick = ev => { ev.stopPropagation(); fn(); }; return e; };
+  const m = document.createElement('div'); m.id = 'rowmenu';
+  const sep = () => { const s = document.createElement('div'); s.className = 'sep'; m.appendChild(s); };
+  m.appendChild(b(c.pinned ? 'Unpin' : 'Pin', 'p', () => act(tid, c.pinned ? 'unpin' : 'pin')));
+  m.appendChild(b(c.settled ? 'Unsettle' : 'Settle', 'e', () => act(tid, c.settled ? 'unsettle' : 'settle')));
+  m.appendChild(b('Mark unread', 'u', () => act(tid, 'unread')));
+  sep();
+  const lab = document.createElement('div'); lab.className = 'lab'; lab.textContent = 'Snooze until'; m.appendChild(lab);
+  presets().forEach(([l, t], i) => m.appendChild(b(l, String(i + 1), () => act(tid, 'snooze', t))));
+  if (c.snoozed) m.appendChild(b('Unsnooze', '0', () => act(tid, 'unsnooze')));
+  document.body.appendChild(m);
+  const r = m.getBoundingClientRect();
+  m.style.left = Math.max(4, Math.min(x, innerWidth - r.width - 8)) + 'px';
+  m.style.top = Math.max(4, Math.min(y, innerHeight - r.height - 8)) + 'px';
+}
+
+const ACT_SAID = {pin: 'Pinned', unpin: 'Unpinned', settle: 'Settled', unsettle: 'Unsettled',
+                  snooze: 'Snoozed', unsnooze: 'Unsnoozed', unread: 'Marked unread'};
+async function act(tid, action, until){
+  closeMenu();
+  if (!tid || !SIDE.rows[tid]) return;
+  const d = await api('/api/desk/mark', {thread_id: tid, action, until: until ? until / 1000 : undefined});
+  if (!d.ok) { toast(d.error || 'That did not work'); return; }
+  SIDE.undo = {tid, state: d.before};
+  if (action === 'unread') SIDE.hold = tid;
+  toast((ACT_SAID[action] || 'Done') + (action === 'snooze' ? ' until ' + shortWhen(until / 1000) : ''), true);
+  loadList();
+}
+async function undo(){
+  const u = SIDE.undo; if (!u) return;
+  SIDE.undo = null;
+  const d = await api('/api/desk/mark', {thread_id: u.tid, action: 'restore', state: u.state});
+  toast(d.ok ? 'Undone' : (d.error || 'Could not undo')); loadList();
+}
+
+function toast(text, canUndo){
+  $('#toast')?.remove(); clearTimeout(SIDE.toastT);
+  const t = document.createElement('div'); t.id = 'toast'; t.textContent = text;
+  if (canUndo) { const u = document.createElement('button'); u.textContent = 'Undo'; u.onclick = undo; t.appendChild(u); }
+  document.body.appendChild(t);
+  SIDE.toastT = setTimeout(() => t.remove(), 6000);
+}
+
+const KEYS = [['j  /  Alt+↓', 'Next conversation'], ['k  /  Alt+↑', 'Previous conversation'],
+  ['e', 'Settle or unsettle'], ['p', 'Pin or unpin'], ['s', 'Snooze: then 1–5, or 0 to unsnooze'],
+  ['u', 'Mark unread'], ['c', 'New conversation'], ['z  /  Ctrl+Z', 'Undo the last sidebar action'],
+  ['?', 'This list'], ['Esc', 'Close a menu']];
+function help(){
+  if ($('#keys')) { $('#keys').remove(); return; }
+  const o = document.createElement('div'); o.id = 'keys';
+  o.innerHTML = '<div class="box"><h3>Shortcuts</h3>' + KEYS.map(([k, w]) => '<div><span>' + esc(w) + '</span><kbd>' + esc(k) + '</kbd></div>').join('')
+    + '<p>Esc leaves the message box. While typing, add Alt+Shift: Alt+Shift+E, P, S, U, Z. Alt+↑/↓ work everywhere. Right-click a conversation for the same menu.</p></div>';
+  o.onclick = () => o.remove();
+  document.body.appendChild(o);
+}
+
+function step(dir){
+  const o = SIDE.order; if (!o.length) return;
+  const i = o.indexOf(S.tid);
+  const next = o[i < 0 ? (dir > 0 ? 0 : o.length - 1) : Math.max(0, Math.min(o.length - 1, i + dir))];
+  if (next && next !== S.tid) { SIDE.keynav = true; document.activeElement?.blur(); location.hash = '#' + next; }
+}
+
+function sideKey(k){
+  const c = SIDE.rows[S.tid];
+  if (k === 'j') step(1);
+  else if (k === 'k') step(-1);
+  else if (k === 'c') $('#new').click();
+  else if (k === 'z') undo();
+  else if (k === '?') help();
+  else if (!c) return false;
+  else if (k === 'e') act(S.tid, c.settled ? 'unsettle' : 'settle');
+  else if (k === 'p') act(S.tid, c.pinned ? 'unpin' : 'pin');
+  else if (k === 'u') act(S.tid, 'unread');
+  else if (k === 's') { const r = document.querySelector('.conv.on')?.getBoundingClientRect(); openMenu(S.tid, r ? r.right - 8 : 250, r ? r.top : 80); }
+  else return false;
+  return true;
+}
+
+document.addEventListener('keydown', e => {
+  const typing = !!(e.target.closest && e.target.closest('textarea,input,select,[contenteditable]'));
+  if (e.key === 'Escape') {
+    // Esc in the message box hands the keyboard to the shortcuts.
+    if (!SIDE.menu && !$('#keys') && typing) e.target.blur();
+    closeMenu(); $('#keys')?.remove(); return;
+  }
+  if (e.altKey && !e.ctrlKey && !e.metaKey && !e.shiftKey && (e.key === 'ArrowDown' || e.key === 'ArrowUp')) {
+    e.preventDefault(); step(e.key === 'ArrowDown' ? 1 : -1); return;
+  }
+  if (e.altKey && e.shiftKey && !e.ctrlKey && !e.metaKey) {
+    const k = {KeyE: 'e', KeyP: 'p', KeyS: 's', KeyU: 'u', KeyZ: 'z'}[e.code];
+    if (k && sideKey(k)) e.preventDefault();
+    return;
+  }
+  if (typing) return;
+  if ((e.ctrlKey || e.metaKey) && !e.shiftKey && !e.altKey && e.key.toLowerCase() === 'z') { e.preventDefault(); undo(); return; }
+  if (e.ctrlKey || e.metaKey || e.altKey) return;
+  if (SIDE.menu && /^[0-5]$/.test(e.key)) {
+    const tid = SIDE.menu, p = presets()[+e.key - 1];
+    e.preventDefault();
+    if (e.key === '0') { if (SIDE.rows[tid]?.snoozed) act(tid, 'unsnooze'); }
+    else act(tid, 'snooze', p[1]);
+    return;
+  }
+  if (sideKey(e.key)) e.preventDefault();
+});
+
+document.addEventListener('click', e => { if (!e.target.closest('#rowmenu')) closeMenu(); });
+document.getElementById('list').addEventListener('click', e => {
+  const more = e.target.closest('.more');
+  if (more) { const k = more.dataset.shelf; SIDE[k] += SIDE_STEP[k]; loadList(); return; }
+  const btn = e.target.closest('.act');
+  if (btn) {
+    e.preventDefault(); e.stopPropagation();
+    const tid = btn.closest('.conv').dataset.t;
+    if (SIDE.menu === tid) { closeMenu(); return; }
+    const r = btn.getBoundingClientRect(); openMenu(tid, r.right - 8, r.bottom + 2);
+  }
+});
+document.getElementById('list').addEventListener('contextmenu', e => {
+  const row = e.target.closest('.conv'); if (!row) return;
+  e.preventDefault(); openMenu(row.dataset.t, e.clientX, e.clientY);
+});
+"""

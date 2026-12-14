@@ -8,6 +8,7 @@ first and then adds the few marks it understands.
 from .desk_files_ui import FILES_CSS, FILES_JS
 from .desk_stream_ui import STREAM_CSS, STREAM_JS
 from .desk_stats import CSS as STATS_CSS
+from .desk_side_ui import SIDE_CSS, SIDE_JS
 
 CSS = r"""
 :root{--bg:#fbfaf8;--fg:#1c1a17;--dim:#6d675e;--line:#e2ded6;--card:#fff;--accent:#8c1d40;--warn:#b3541e;--ok:#3f6f4a;--me:#f1ece4;--sel:#e4dccf}
@@ -34,13 +35,6 @@ body:not(.c) #chats,body:not(.f) #files{display:none}
 .shead b{flex:1;font-size:13px;color:var(--dim);text-transform:uppercase;letter-spacing:.06em}
 .shead button{padding:2px 10px;font-size:13px}
 #list,#tree{overflow-y:auto;flex:1;padding:0 6px 12px}
-.day{font-size:11px;text-transform:uppercase;letter-spacing:.06em;color:var(--dim);padding:12px 8px 3px}
-.conv{display:block;padding:6px 8px;border-radius:6px;cursor:pointer;color:var(--fg);text-decoration:none}
-.conv:hover{background:var(--me)}
-.conv.on,.conv.on:hover{background:var(--sel)}
-.conv .t{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-size:14px}
-.conv .m{font-size:12px;color:var(--dim)}
-.conv .run{color:var(--ok)}
 #main{flex:1;display:flex;flex-direction:column;min-width:0;min-height:0}
 #top{padding:10px 18px;border-bottom:1px solid var(--line);display:flex;gap:10px;align-items:center;min-height:46px}
 #top .title{flex:1;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
@@ -182,32 +176,6 @@ async function api(path, body){
 
 function ago(s){ if (s == null) return ''; if (s < 90) return 'now'; if (s < 5400) return Math.round(s/60)+'m'; if (s < 172800) return Math.round(s/3600)+'h'; return Math.round(s/86400)+'d'; }
 
-// Which day a conversation was last active, in his own timezone (the browser's).
-function dayOf(ts){
-  if (!ts) return 'Older';
-  const d = new Date(ts * 1000), t = new Date(); t.setHours(0, 0, 0, 0);
-  const days = Math.round((t - new Date(d.getFullYear(), d.getMonth(), d.getDate())) / 864e5);
-  if (days <= 0) return 'Today';
-  if (days === 1) return 'Yesterday';
-  if (days < 7) return d.toLocaleDateString(undefined, {weekday: 'long'});
-  return d.toLocaleDateString(undefined, {weekday: 'short', month: 'short', day: 'numeric'});
-}
-
-async function loadList(){
-  const d = await api('/api/desk/list'); if (!d.conversations) return;
-  let html = '', last = null;
-  d.conversations.forEach(c => {
-    const day = dayOf(c.last);
-    if (day !== last) { html += '<div class="day">' + esc(day) + '</div>'; last = day; }
-    html += `<a class="conv${c.thread_id === S.tid ? ' on' : ''}" href="#${c.thread_id}">
-       <div class="t">${esc(c.title)}</div>
-       <div class="m">${c.running ? '<span class="run">working</span> · ' : ''}${ago(c.idle_for)}${c.desk ? ' · desk' : ''}${c.tokens ? ' · ' + Math.round(c.tokens/1000) + 'k' : ''}</div></a>`;
-  });
-  $('#list').innerHTML = html;
-  const cur = d.conversations.find(c => c.thread_id === S.tid);
-  $('#top .title').textContent = cur ? cur.title : (S.tid ? 'conversation' : 'New conversation');
-}
-
 function atBottom(){ const l = $('#log'); return l.scrollHeight - l.scrollTop - l.clientHeight < 80; }
 
 async function poll(){
@@ -230,6 +198,7 @@ async function poll(){
     }
     S.pending.forEach(p => $('#log .inner').appendChild(p.el));
     if (stick && (d.items.length || S.pending.length)) $('#log').scrollTop = 1e9;
+    if (S.running && !d.running) seenNow();      // a reply landed while he watched
     S.running = d.running;
     $('#top .state').textContent = d.running ? 'working…' : '';
     $('#stop').style.display = d.running ? '' : 'none';
@@ -277,7 +246,11 @@ function openConv(tid){
   $('#log .inner').innerHTML = tid ? '' : '<div class="empty">A new conversation opens its Discord thread silently when you send.<div id="stats"></div></div>';
   if (!tid) stats();
   $('#err').textContent = ''; $('#stop').style.display = 'none'; $('#top .state').textContent = '';
-  loadList(); poll(); beat(); $('#box').focus();
+  SIDE.hold = ''; closeMenu();
+  loadList(); poll(); beat();
+  // Moving with j/k keeps the keyboard on the list; anything else is about to type.
+  if (!SIDE.keynav) $('#box').focus();
+  SIDE.keynav = false;
 }
 
 // ---- the empty page: plan usage, the box and its services (desk_stats.py)
@@ -335,7 +308,8 @@ function grow(){ const b = $('#box'); b.style.height = 'auto'; b.style.height = 
 // Presence: a heartbeat every 15 seconds for as long as this page is open, in
 // front or not. Leaving is the heartbeat stopping (tab closed, laptop shut);
 // the server counts him gone after 90 seconds of silence.
-function beat(){ if (S.tid) api('/api/desk/presence', {thread_id: S.tid, here: true}); }
+// A beat while the tab is visible also says he has seen the thread (desk_side_ui.py).
+function beat(){ if (S.tid) api('/api/desk/presence', {thread_id: S.tid, here: true, seen: document.visibilityState === 'visible' && S.tid !== SIDE.hold}); }
 
 $('#box').addEventListener('keydown', e => { if (e.key === 'Enter' && !e.shiftKey && !e.isComposing) { e.preventDefault(); send(); } });
 $('#box').addEventListener('input', grow);
@@ -343,7 +317,7 @@ $('#new').onclick = () => { history.pushState(null, '', '/desk'); openConv(''); 
 $('#stop').onclick = () => api('/api/desk/send', {thread_id: S.tid, text: 'stop'});
 $('#menu').onclick = () => document.body.classList.toggle('lists');
 addEventListener('hashchange', () => { showPane('c', true); openConv(location.hash.slice(1)); });
-document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') poll(); });
+document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') { poll(); seenNow(); } });
 
 setInterval(() => { if (document.visibilityState === 'visible') poll(); }, 1200);
 setInterval(() => { if (document.visibilityState === 'visible') loadList(); }, 6000);
@@ -355,14 +329,15 @@ openConv(location.hash.slice(1));
 def page():
     return ('<!doctype html><html><head><meta charset="utf-8">'
             '<meta name="viewport" content="width=device-width,initial-scale=1">'
-            '<title>Desk · Zipper</title><style>%s%s%s%s</style></head><body class="c">'
+            '<title>Desk · Zipper</title><style>%s%s%s%s%s</style></head><body class="c">'
             '<header id="bar"><a class="home" href="/" title="Dashboard">&larr;</a><b>Desk</b>'
             '<div class="toggles"><button data-pane="c" title="Show or hide the chats">Chats</button>'
             '<button data-pane="f" title="Show or hide the files">Files</button></div></header>'
             '<div id="panes">'
             '<section id="chats" class="pane">'
             '<aside id="side"><div class="shead"><b>Chats</b>'
-            '<button id="new" title="New conversation">+ New</button></div>'
+            '<button id="help" title="Shortcuts (?)" onclick="help()">?</button>'
+            '<button id="new" title="New conversation (c)">+ New</button></div>'
             '<div id="list"></div></aside>'
             '<main id="main"><div id="top"><button id="menu">&#9776;</button>'
             '<span class="title"></span><span class="state"></span>'
@@ -376,4 +351,5 @@ def page():
             '<div id="tree"></div></aside>'
             '<section id="view"><div class="vempty">Pick a file on the left.</div></section>'
             '</section></div>'
-            '<script>%s%s%s%s</script></body></html>') % (CSS, FILES_CSS, STREAM_CSS, STATS_CSS, MD, STREAM_JS, JS, FILES_JS)
+            '<script>%s%s%s%s%s</script></body></html>') % (CSS, FILES_CSS, STREAM_CSS, STATS_CSS, SIDE_CSS,
+                                                     MD, STREAM_JS, SIDE_JS, JS, FILES_JS)
