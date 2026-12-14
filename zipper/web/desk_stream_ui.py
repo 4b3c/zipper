@@ -11,8 +11,9 @@ kinds of work get a block of their own, since he wants to see them at a glance:
 - **Agents**: each `Agent` call, following the subagent's own transcript
   (`desk_agents_ui.py`).
 
-A machine message (a `[review]` verdict, a wakeup) is a collapsed block too, its
-first line as the summary. This script runs before the chat script and, inside its functions, uses its
+A prompt zipper wrote rather than him (a pass, a topic run or check, a peer's report,
+a wakeup, a review verdict: `desk_origin.py`) is a collapsed block under a one-line
+title, and any words of his inside it follow as his message. This script runs before the chat script and, inside its functions, uses its
 `$`, `api`, `esc` and `md`.
 """
 from .desk_agents_ui import AGENT_CSS, AGENT_JS
@@ -106,11 +107,20 @@ class Stream {
       b.querySelector('.body').innerHTML = md(it.text);
       return this.root.appendChild(b);
     }
-    if (it.wake || /^\[(review|later|wakeup)\]/i.test(it.text) || /^Not a new message from the operator/.test(it.text)) {
-      const first = it.wake ? 'A background task finished' : it.text.split('\n')[0];
-      const b = block('sys', '<b>' + esc(first.slice(0, 160)) + '</b>');
-      b.querySelector('.body').innerHTML = it.wake ? '<pre>' + esc(it.text) + '</pre>' : md(it.text.split('\n').slice(1).join('\n'));
+    if (it.wake) {
+      const b = block('sys', '<b>A background task finished</b>');
+      b.querySelector('.body').innerHTML = '<pre>' + esc(it.text) + '</pre>';
       return this.root.appendChild(b);
+    }
+    // Written by zipper, not him (desk_origin.py): a collapsed block under its title,
+    // then whatever he did type inside it as his own message.
+    if (it.origin) {
+      const said = it.said || '', body = said ? it.text.slice(0, it.text.lastIndexOf(said)) : it.text;
+      const b = block('sys from-' + it.origin, '<b>' + esc(it.title) + '</b>');
+      b.querySelector('.body').innerHTML = md(body.replace(/\n## Their message\s*$/, ''));
+      this.root.appendChild(b);
+      if (!said) return b;
+      it = {kind: 'user', text: said};
     }
     const el = document.createElement('div'); el.className = 'msg user'; userBody(el, it.text);
     this.root.appendChild(el);
