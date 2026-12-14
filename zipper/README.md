@@ -329,6 +329,9 @@ tmux pane is involved, so the pane/thread coupling in HISTORY.md (2026-09-17) st
 - **Pasted or dropped files** are uploaded to the attachments folder and added to the message
   as `attached file saved here: <path>`, the line Discord attachments use; the mirror posts
   them to the thread as files.
+- **Attachments are pruned**: once a day the server's reaper deletes each folder under the
+  attachments dir (Discord's and the desk's) whose newest file is over a week old
+  (`desk.ATTACH_MAX_AGE`); links are never followed.
 - **The empty page** (a new conversation) shows the status the dashboard's zipper card does
   and more (`desk_stats.py`, `/api/desk/stats`, every 30 s while empty): plan usage with
   reset times, cpu/memory/disk, this zipper's own processes (the children `zipper run` would

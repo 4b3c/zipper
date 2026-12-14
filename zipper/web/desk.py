@@ -22,7 +22,7 @@ What the page adds over Discord:
 Any Discord thread can be opened here too, which is how a phone conversation
 comes to the desk: it is the same conversation, so there is nothing to carry.
 """
-import os, json, time, threading
+import os, json, shutil, time, threading
 
 from .base import *
 from .base import chat, conversations
@@ -288,6 +288,67 @@ def upload(name, data):
     with open(path, 'wb') as fh:
         fh.write(data)
     return path
+
+
+# Attachments are temporary by rule -- anything that matters is copied into the
+# vault -- but /tmp in the container only clears on a rebuild, so they are pruned.
+# A week outlasts any turn that could still be reading one.
+ATTACH_MAX_AGE = 7 * 86400
+PRUNE_EVERY = 86400
+_PRUNED = {'at': 0.0}
+
+
+def _newest(top):
+    """The newest mtime anywhere under `top`, links not followed. A file that
+    vanishes mid-walk is skipped: something else is already removing it."""
+    newest = os.lstat(top).st_mtime
+    for d, dirs, files in os.walk(top, followlinks=False):
+        for n in dirs + files:
+            try:
+                newest = max(newest, os.lstat(os.path.join(d, n)).st_mtime)
+            except OSError:
+                pass
+    return newest
+
+
+def prune_attachments(root=None, max_age=ATTACH_MAX_AGE, now=None):
+    """Delete each folder directly under the attachments dir whose newest file is
+    older than `max_age`. Returns the names removed.
+
+    Only real directories that are direct children are touched: a symlink is
+    skipped rather than followed, so nothing outside the dir can be reached, and
+    the dir itself is never removed. Discord's folders and the desk's both live
+    here, so this covers every writer, including the bot in its own process.
+    """
+    from .files import ATTACH_DIR
+    root = os.path.realpath(root or ATTACH_DIR)
+    cut = (time.time() if now is None else now) - max_age
+    try:
+        entries = list(os.scandir(root))
+    except OSError:
+        return []
+    removed = []
+    for e in entries:
+        try:
+            if e.is_symlink() or not e.is_dir(follow_symlinks=False):
+                continue
+            if os.path.dirname(os.path.realpath(e.path)) != root:
+                continue
+            if _newest(e.path) >= cut:
+                continue
+            shutil.rmtree(e.path)
+            removed.append(e.name)
+        except OSError:
+            continue
+    return removed
+
+
+def prune_daily():
+    """`prune_attachments` at most once a day; the reaper loop calls it."""
+    if time.time() - _PRUNED['at'] < PRUNE_EVERY:
+        return []
+    _PRUNED['at'] = time.time()
+    return prune_attachments()
 
 
 def _split_attachments(text):
