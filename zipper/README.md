@@ -355,8 +355,10 @@ tmux pane is involved, so the pane/thread coupling in HISTORY.md (2026-09-17) st
   under 2 s ago), newest message first. **Active**: everything else, by when it last came
   back, meaning his last message from either door or the last turn's end, whichever is later.
   **Snoozed**: a manual snooze, or a pending `zipper later` wakeup (read from later's own jobs,
-  with its note), by wake time. **Settled**: his mark-done, newest first. Active and Settled
-  page ("Show more"); nothing is cut, and **nothing ever settles by age**.
+  with its note), by wake time. **Settled**: his mark-done, newest first, in a drawer pinned to
+  the foot of the sidebar: shut by default, open or shut as he last left it (`localStorage`), and
+  shut it is out of j/k's reach. Active and Settled page ("Show more"); nothing is cut, and
+  **nothing ever settles by age**.
 - **Marks** (`zipper/deskmarks.py`) are one file per thread in `Inbox/desk-marks/`, each
   read-modify-written under its own flock and replaced whole. Kept out of the registry so the
   heartbeat's writes never share a lock with delivery provenance. Writers:

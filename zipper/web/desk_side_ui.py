@@ -32,6 +32,15 @@ SIDE_CSS = r"""
 .conv .act:hover{color:var(--fg)}
 #list .more{display:block;width:calc(100% - 16px);margin:4px 8px;font-size:12px;color:var(--dim);background:none;border:1px dashed var(--line)}
 #list .none{color:var(--dim);font-size:13px;padding:12px 8px}
+#settled{flex:none;display:flex;flex-direction:column;min-height:0;max-height:50%;border-top:1px solid var(--line);padding:0 6px}
+#settled:empty{display:none}
+#settled .shelf{width:100%;border:0;background:none;cursor:pointer;padding:9px 8px;text-align:left}
+#settled .shelf:hover{color:var(--fg)}
+#settled .shelf b{font-weight:400;margin-left:auto;transition:transform .15s}
+#settled.closed .shelf b{transform:rotate(-90deg)}
+#settled .rows{overflow-y:auto;padding-bottom:8px}
+#settled.closed .rows{display:none}
+#settled .more{display:block;width:calc(100% - 16px);margin:4px 8px;font-size:12px;color:var(--dim);background:none;border:1px dashed var(--line)}
 #rowmenu{position:fixed;z-index:30;background:var(--card);border:1px solid var(--line);border-radius:8px;box-shadow:0 6px 24px rgba(0,0,0,.18);padding:4px;min-width:200px;font-size:13px}
 #rowmenu button{display:flex;gap:12px;width:100%;border:0;background:none;text-align:left;padding:5px 8px;border-radius:5px}
 #rowmenu button:hover{background:var(--me)}
@@ -50,6 +59,14 @@ SIDE_CSS = r"""
 SIDE_JS = r"""
 var SIDE = {active: 40, settled: 10, order: [], rows: {}, undo: null, menu: '', hold: '', now: 0, keynav: false};
 var SIDE_STEP = {active: 40, settled: 10};
+// Settled is a drawer at the foot of the sidebar, shut unless he opened it; the
+// choice outlives a reload.
+var SETTLED_OPEN = localStorage.getItem('desk.settledOpen') === '1';
+function toggleSettled(){
+  SETTLED_OPEN = !SETTLED_OPEN;
+  localStorage.setItem('desk.settledOpen', SETTLED_OPEN ? '1' : '0');
+  loadList();
+}
 
 function shortWhen(ts){
   if (!ts) return '';
@@ -77,15 +94,27 @@ async function loadList(){
   const d = await api('/api/desk/list?active=' + SIDE.active + '&settled=' + SIDE.settled + '&t=' + encodeURIComponent(S.tid || ''));
   if (!d.shelves) return;
   SIDE.now = d.now; SIDE.rows = {}; SIDE.order = [];
-  let html = '';
+  let html = '', foot = '';
+  const more = sh => sh.rows.length < sh.total ? '<button class="more" data-shelf="' + sh.key + '">Show more (' + (sh.total - sh.rows.length) + ')</button>' : '';
   d.shelves.forEach(sh => {
     if (!sh.total) return;
+    if (sh.key === 'settled') {
+      // Shut, its rows are out of j/k's reach as well as out of sight.
+      let rows = '';
+      sh.rows.forEach(c => { SIDE.rows[c.thread_id] = c; if (SETTLED_OPEN) SIDE.order.push(c.thread_id); rows += rowHtml(c); });
+      foot = '<button class="shelf" onclick="toggleSettled()" title="Show or hide settled chats">' + esc(sh.title) + ' <i>' + sh.total + '</i><b>▾</b></button>'
+        + '<div class="rows">' + rows + more(sh) + '</div>';
+      return;
+    }
     html += '<div class="shelf">' + esc(sh.title) + ' <i>' + sh.total + '</i></div>';
     sh.rows.forEach(c => { SIDE.rows[c.thread_id] = c; SIDE.order.push(c.thread_id); html += rowHtml(c); });
-    if (sh.rows.length < sh.total) html += '<button class="more" data-shelf="' + sh.key + '">Show more (' + (sh.total - sh.rows.length) + ')</button>';
+    html += more(sh);
   });
   if (d.current) SIDE.rows[d.current.thread_id] = d.current;
-  $('#list').innerHTML = html || '<div class="none">No conversations yet.</div>';
+  $('#list').innerHTML = html || (foot ? '<div class="none">Nothing open.</div>' : '<div class="none">No conversations yet.</div>');
+  const st = $('#settled'), keep = st.querySelector('.rows')?.scrollTop || 0;
+  st.innerHTML = foot; st.classList.toggle('closed', !SETTLED_OPEN);
+  if (st.querySelector('.rows')) st.querySelector('.rows').scrollTop = keep;
   const cur = SIDE.rows[S.tid];
   $('#top .title').textContent = cur ? cur.title : (S.tid ? 'conversation' : 'New conversation');
 }
@@ -224,7 +253,7 @@ document.addEventListener('keydown', e => {
 });
 
 document.addEventListener('click', e => { if (!e.target.closest('#rowmenu')) closeMenu(); });
-document.getElementById('list').addEventListener('click', e => {
+document.getElementById('side').addEventListener('click', e => {
   const more = e.target.closest('.more');
   if (more) { const k = more.dataset.shelf; SIDE[k] += SIDE_STEP[k]; loadList(); return; }
   const btn = e.target.closest('.act');
@@ -235,7 +264,7 @@ document.getElementById('list').addEventListener('click', e => {
     const r = btn.getBoundingClientRect(); openMenu(tid, r.right - 8, r.bottom + 2);
   }
 });
-document.getElementById('list').addEventListener('contextmenu', e => {
+document.getElementById('side').addEventListener('contextmenu', e => {
   const row = e.target.closest('.conv'); if (!row) return;
   e.preventDefault(); openMenu(row.dataset.t, e.clientX, e.clientY);
 });

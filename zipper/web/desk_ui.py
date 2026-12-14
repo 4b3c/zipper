@@ -339,7 +339,7 @@ def page():
             '<aside id="side"><div class="shead"><b>Chats</b>'
             '<button id="help" title="Shortcuts (?)" onclick="help()">?</button>'
             '<button id="new" title="New conversation (c)">+ New</button></div>'
-            '<div id="list"></div></aside>'
+            '<div id="list"></div><div id="settled" class="closed"></div></aside>'
             '<main id="main"><div id="top"><button id="menu">&#9776;</button>'
             '<span class="title"></span><span class="state"></span>'
             '<button id="stop" style="display:none">Stop</button></div>'
