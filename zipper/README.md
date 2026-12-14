@@ -401,9 +401,11 @@ tmux pane is involved, so the pane/thread coupling in HISTORY.md (2026-09-17) st
     the name differs from what it is known to be called (`discord_name`), at most once per 10
     minutes. Haiku is given the current title and keeps it unless the subject has changed or
     it is a raw message fragment.
-  - **Needs**: `needs` or `urgent` sets the amber dot (`deskmarks.classified`), wakes a snoozed
-    or settled thread, and counts as a return, so the row goes to the top of Active. His next
-    message from either door clears it; the titler never clears it.
+  - **Needs**: `needs` sets the amber dot (`deskmarks.classified`), wakes a snoozed or settled
+    thread, and counts as a return, so the row goes to the top of Active. His next message from
+    either door, or settling it, clears it; the titler never clears it. `urgent` alone (a
+    reminder, a deadline he is told about) is not a question: it wakes the thread and keeps a
+    pass from settling, with the ordinary unseen dot that reading clears.
   - **Passes settle themselves**: a turn nobody typed -- the opening turn of a pass's or topic
     check's thread, or one whose every prompt came from `later` or a topic check (the
     delivery record's source) -- that Haiku calls neither needs nor urgent is settled and its
