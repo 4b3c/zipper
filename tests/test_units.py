@@ -1389,7 +1389,7 @@ class Later(unittest.TestCase):
         self.assertIn('hi', text)
         # The runner exits after this call, so it must wait for the turn itself.
         self.assertEqual(d.call_args[1].get('wait'), 'turn')
-        self.assertEqual(nd.call_args[0], ('123', text))
+        self.assertEqual(nd.call_args[0], ('123', text, 'later'))   # its own door: a wakeup's turn may settle
         self.assertEqual(self.later._load('testjob1')['state'], 'delivered')
 
     def test_unfinished_turn_is_not_delivered(self):

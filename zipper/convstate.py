@@ -71,13 +71,22 @@ _TITLES = {}
 
 
 def title(thread_id, default=''):
-    """The conversation's own name, from the newest `ai-title` in its transcript.
+    """The conversation's name: the titler's, else the newest `ai-title` in its transcript.
+
+    **The titler's title wins** (`zipper/titler.py`, `title_src: haiku` on the
+    registry row): it is written to be found, while Claude's own is often the
+    first words of the first message. Every reader -- the desk, the dashboard's
+    list, the thread rename -- comes through here, so they cannot disagree.
 
     Cached on the transcript's size and mtime: these files reach megabytes and
     the list polls every few seconds, so only the tail is ever read -- the last
     title written wins, and it is always near the end.
     """
-    p = transcript(thread_id)
+    row = load().get(str(thread_id)) or {}
+    if row.get('title_src') == 'haiku' and row.get('title'):
+        return row['title']
+    # `transcript()` without a second registry read: this runs once per listed row.
+    p = os.path.join(_project_dir(), (row.get('session_id') or session_id(thread_id)) + '.jsonl')
     try:
         st = os.stat(p)
     except OSError:

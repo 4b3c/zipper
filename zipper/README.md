@@ -353,9 +353,10 @@ tmux pane is involved, so the pane/thread coupling in HISTORY.md (2026-09-17) st
 - **The sidebar** (`desk_list.py`, UI in `desk_side_ui.py`) puts every thread on one of five
   shelves, top to bottom. **Pinned**, in pin order. **Working**: a turn is running (or ended
   under 2 s ago), newest message first. **Active**: everything else, by when it last came
-  back, meaning his last message from either door or the last turn's end, whichever is later.
+  back, meaning his last message from either door, the last turn's end, or the titler marking
+  it needs-you, whichever is latest.
   **Snoozed**: a manual snooze, or a pending `zipper later` wakeup (read from later's own jobs,
-  with its note), by wake time. **Settled**: his mark-done, newest first. Active and Settled
+  with its note), by wake time. **Settled**: his mark-done, or a scheduled turn the titler found quiet, newest first. Active and Settled
   page ("Show more"); nothing is cut, and **nothing ever settles by age**.
 - **Marks** (`zipper/deskmarks.py`) are one file per thread in `Inbox/desk-marks/`, each
   read-modify-written under its own flock and replaced whole. Kept out of the registry so the
@@ -363,7 +364,8 @@ tmux pane is involved, so the pane/thread coupling in HISTORY.md (2026-09-17) st
   `convcore.deliver` and `later.run` record a message before handing it over, which unsettles
   and unsnoozes the thread (his own message also counts as seen and clears `needs`);
   `convhead._run_turn` and the Stop hook record a turn's end, and whether it failed (a
-  `stop` is not a failure); the page records views and his choices (`/api/desk/mark`).
+  `stop` is not a failure); the page records views and his choices (`/api/desk/mark`); the
+  titler records its verdict (`classified`).
 - **Dots**: working (pulsing), needs you (amber), failed (red: the last turn errored or never
   delivered), unseen (green: a turn ended or a snooze woke after he last viewed it, or he
   marked it unread). A thread counts as viewed while it is open in a visible tab, and when he
@@ -375,9 +377,38 @@ tmux pane is involved, so the pane/thread coupling in HISTORY.md (2026-09-17) st
   starts no turn. Keys, with the message box unfocused (Esc leaves it): `j`/`k` or Alt+↑/↓
   move, `e` settle, `p` pin, `s` snooze then `1`-`5` (`0` unsnoozes), `u` unread, `c` new,
   `z` or Ctrl+Z undo, `?` the list. While typing, Alt+Shift+E/P/S/U/Z.
-- **The needs-you seam.** `deskmarks.set_needs(thread_id, True)` after a turn whose reply asks
-  him something: the amber dot, and a snoozed or settled thread comes back. His next message
-  from either door clears it. Nothing calls it yet; the classifier will, after `turn_ended`.
+- **The titler** (`zipper/titler.py`). After every finished turn (`convhead._mark_end` and the
+  Stop hook, which both report it; and when a scheduled pass or topic check opens a thread),
+  one Haiku call reads a condensed transcript -- each turn's prompts and final reply, newest
+  first, about 3k tokens, the latest reply whole, no tool calls -- and answers `title`,
+  `needs` and `urgent`.
+  - **Title**: stored on the registry row (`title`, `title_src: haiku`). `convstate.title`
+    returns it before Claude's own `ai-title`, so the desk, the dashboard list and the thread
+    rename all read one record. The thread is renamed through the bot's `/threadrename` when
+    the name differs from what it is known to be called (`discord_name`), at most once per 10
+    minutes. Haiku is given the current title and keeps it unless the subject has changed or
+    it is a raw message fragment.
+  - **Needs**: `needs` or `urgent` sets the amber dot (`deskmarks.classified`), wakes a snoozed
+    or settled thread, and counts as a return, so the row goes to the top of Active. His next
+    message from either door clears it; the titler never clears it.
+  - **Passes settle themselves**: a turn nobody typed -- the opening turn of a pass's or topic
+    check's thread, or one whose every prompt came from `later` or a topic check (the
+    delivery record's source) -- that Haiku calls neither needs nor urgent is settled and its
+    thread archived, as the desk's settle does. Not while an earlier question stands, not a
+    pinned thread, never one with a prompt of his or of unknown source, never by age.
+  - **One call at a time on the box.** A request is a file per thread in
+    `Inbox/titler/pending/` (a burst collapses to the latest); one detached drainer holds
+    `run.lock` and works them, each once its turn is over and `SETTLE` seconds have passed.
+  - **Stale verdicts drop.** A message recorded after the turn's last prompt, a turn running,
+    or a newer request: needs and settling are skipped, the title still applies.
+  - **The call**: `claude -p --model haiku --output-format json --tools "" --no-session-persistence
+    --disable-slash-commands --strict-mcp-config --settings '{"disableAllHooks": true, ...}'
+    --system-prompt ...`, transcript on stdin, 60 s limit, run from `~/haiku`
+    (`ZIPPER_HAIKU_DIR`) so no CLAUDE.md or project memory loads. `--bare` would skip hooks
+    too but refuses an OAuth login. A failure changes nothing and goes to `Inbox/titler.log`.
+  - `zipper titles` shows the queue and the log; `--backfill [--limit N]` titles older
+    conversations through the same queue, newest first, skipping any Haiku already titled.
+    `ZIPPER_TITLER=off` stops it.
 - **Layout.** Chats and Files are independent toggles in the top bar: both on splits the
   page in half (chats and the open chat left, the tree and the open file right), one on
   takes the full width, neither shows nothing. Opening a file turns Files on. The tree

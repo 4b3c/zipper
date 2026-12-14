@@ -280,6 +280,14 @@ def main():
     s.add_argument('job')
     s.set_defaults(fn=_mod('later', 'cmd_run'))
 
+    s = sub.add_parser('titles', help='conversation titles and needs-you, by Haiku after each turn')
+    s.add_argument('--backfill', action='store_true',
+                   help='title every conversation Haiku has not, one at a time')
+    s.add_argument('--limit', type=int, help='with --backfill: at most this many')
+    s.set_defaults(fn=_mod('titler', 'cmd_titles'))
+    s = sub.add_parser('_titler')       # internal: the detached drainer
+    s.set_defaults(fn=_mod('titler', 'cmd_drain'))
+
     s = sub.add_parser('host', help='ask the host daemon: status, services, approved root commands')
     s.add_argument('verb'); s.add_argument('args', nargs=argparse.REMAINDER)
     s.set_defaults(fn=_needs('host', _mod('scoops.host', 'cmd_host')))

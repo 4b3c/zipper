@@ -297,8 +297,10 @@ def main():
     # The desk's sidebar learns the turn ended (`deskmarks`), typed or not:
     # `convhead` records it too, but its reader dies with the web server.
     try:
-        from zipper import deskmarks
+        from zipper import deskmarks, titler
         deskmarks.turn_ended(tid)
+        # A file and a detached process: the reply is never kept waiting.
+        titler.request(tid)
     except Exception:
         pass
 

@@ -240,7 +240,7 @@ def run(jid):
     from . import convhead
     text = message(job, result)
     conversations.mark_message(job['thread'], 'later')     # not his: needs stays
-    conversations.note_delivery(job['thread'], text)
+    conversations.note_delivery(job['thread'], text, 'later')   # a wakeup's turn may settle
     r = convhead.deliver(job['thread'], text, wait='turn')
     if not r.get('echoed'):
         conversations.clear_delivery(job['thread'], text)

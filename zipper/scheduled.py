@@ -162,5 +162,9 @@ def cmd_pass(a):
     # Attach the thread to the session that did the pass. `session_fixed` keeps
     # `touch` from replacing it with the id derived from the thread.
     conversations.touch(tid, title=name, session_id=sid, session_fixed=True)
+    # The pass is this thread's first turn, and nobody typed it: the titler names
+    # the thread and settles it if the message turns out to need nothing.
+    from . import titler
+    titler.request(tid, origin='pass')
     print('pass: posted to thread %s' % tid)
     return 0

@@ -3,11 +3,13 @@
 One small record per thread, in `Inbox/desk-marks/<thread>.json`:
 
     pinned_at       when he pinned it; pinned rows sort by this
-    settled_at      his mark-done; nothing settles a thread but him
+    settled_at      his mark-done, or the titler's for a quiet scheduled turn; never by age
     snoozed_until   a manual snooze's wake time (epoch); past means it has woken
     last_viewed     when he last had it in front of him (desk, or wrote from Discord)
     unread          his "mark unread", until he next views it
     needs           a finished turn asks him something (see `set_needs`)
+    needs_at        when it began to; a needing thread sorts as having just come back
+    urgent          the titler read that reply as time-critical
     msg_at          his last message, from either door
     sent_at         the last message of any kind (his, a wakeup, a peer)
     turn_end        the last turn's end; `failed` says whether it errored
@@ -18,7 +20,8 @@ rewrites the whole file under one lock. These marks are written on every desk
 heartbeat; sharing that lock and that file would put a sidebar's chatter in the
 path of every delivery. The question the marks answer -- which shelf, which dot
 -- is asked by the desk alone, so they have one home here, and every writer
-(the web server, `convcore.deliver`, `convhead`'s turn, the Stop hook, `later`)
+(the web server, `convcore.deliver`, `convhead`'s turn, the Stop hook, `later`,
+the titler)
 goes through `update`.
 
 **Per-thread files, each read-modify-written under its own flock.** Several
@@ -36,7 +39,7 @@ from .core import INBOX
 
 DIR = os.path.join(INBOX, 'desk-marks')
 FIELDS = ('pinned_at', 'settled_at', 'snoozed_until', 'last_viewed', 'unread',
-          'needs', 'needs_at', 'msg_at', 'sent_at', 'turn_end', 'failed')
+          'needs', 'needs_at', 'urgent', 'msg_at', 'sent_at', 'turn_end', 'failed')
 # What a row's menu changes, and so what undo puts back. Never the facts
 # (messages, turns, views): undoing a pin must not un-happen a reply.
 CHOICES = ('pinned_at', 'settled_at', 'snoozed_until', 'unread')
@@ -127,7 +130,7 @@ def on_message(tid, source, now=None):
         rec['sent_at'] = now
         _wake(rec)
         if source in HIS:
-            rec.update(msg_at=now, last_viewed=now, unread=False, needs=False)
+            rec.update(msg_at=now, last_viewed=now, unread=False, needs=False, urgent=False)
 
 
 def turn_ended(tid, failed='', now=None):
@@ -146,15 +149,52 @@ def seen(tid, now=None):
 
 
 def set_needs(tid, on=True, now=None):
-    """**The seam for the needs-you classifier.** Call after a turn finishes:
-    True when the reply asks him something. It shows the amber dot, wakes a
-    snoozed thread and brings a settled one back; his next message from either
-    door clears it (`on_message`)."""
+    """True when a finished turn's reply asks him something. It shows the amber
+    dot, wakes a snoozed thread and brings a settled one back; his next message
+    from either door clears it (`on_message`)."""
     with update(tid) as rec:
         rec['needs'] = bool(on)
         if on:
             rec['needs_at'] = now or time.time()
             _wake(rec)
+        else:
+            rec['urgent'] = False
+
+
+def _num(v):
+    return v if isinstance(v, (int, float)) and not isinstance(v, bool) else 0
+
+
+def classified(tid, since, needs, urgent=False, settle=False, now=None):
+    """The titler's verdict on a finished turn (`zipper/titler.py`). Returns what
+    it did: 'stale', 'needs', 'settled' or 'quiet'.
+
+    `since` is when the classified turn's last prompt reached the transcript. A
+    message recorded after it -- his, a wakeup's, a peer's -- means a newer turn
+    exists or is coming, so the verdict is about a reply that is no longer the
+    latest and changes nothing. Checked under the thread's lock, so a message
+    landing at the same moment is either seen here or wakes the thread after.
+
+    Only ever sets `needs`, never clears it: his own message clears it, and a
+    reply that asks nothing does not answer an earlier question still standing.
+    `settle` (a scheduled turn that needs nothing) is refused while `needs` stands,
+    and on a pinned thread, which he keeps in view on purpose.
+    """
+    now = now or time.time()
+    with update(tid) as rec:
+        if not rec and not _ok(tid):
+            return 'stale'
+        if _num(rec.get('sent_at')) > since or _num(rec.get('msg_at')) > since:
+            return 'stale'
+        if needs or urgent:
+            rec.update(needs=True, needs_at=now, urgent=bool(urgent))
+            _wake(rec)
+            return 'needs'
+        if (settle and not rec.get('needs') and not rec.get('pinned_at')
+                and not rec.get('settled_at')):
+            rec.update(settled_at=now, snoozed_until=None)
+            return 'settled'
+        return 'quiet'
 
 
 # ---------------------------------------------------------------- his choices
