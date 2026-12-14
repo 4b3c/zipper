@@ -308,10 +308,15 @@ async function send(){
   const text = [typed, paths.map(p => ATTACH + p).join('\n')].filter(Boolean).join('\n\n');
   if (!text) return;
   const atts = S.atts; S.atts = []; $('#atts').innerHTML = '';
-  box.value = ''; grow(); saveDraft();
+  // Clear the draft it was typed in, not whatever box is in front now: he may
+  // have switched threads while the uploads finished.
+  if (S.draftFor === from) { box.value = ''; grow(); }
+  try { localStorage.removeItem(draftKey(from)); } catch (e) {}
   const el = document.createElement('div'); el.className = 'msg user pending'; userBody(el, text);
-  $('#log .inner').querySelector('.empty')?.remove();
-  $('#log .inner').appendChild(el); $('#log').scrollTop = 1e9;
+  if (S.tid === from) {
+    $('#log .inner').querySelector('.empty')?.remove();
+    $('#log .inner').appendChild(el); $('#log').scrollTop = 1e9;
+  }
   // `from`, not S.tid: he may have switched threads while the uploads finished.
   const d = await api('/api/desk/send', {thread_id: from, text});
   if (!d.ok) {
@@ -319,7 +324,7 @@ async function send(){
     // Unsent goes back to its own thread's draft, wherever he is now.
     if (S.draftFor === from) { box.value = typed; grow(); saveDraft(); }
     else { try { localStorage.setItem(draftKey(from), typed); } catch (e) {} }
-    atts.forEach(a => { $('#atts').appendChild(a.chip); S.atts.push(a); });
+    if (S.draftFor === from) atts.forEach(a => { $('#atts').appendChild(a.chip); S.atts.push(a); });
     S.sendErr = $('#err').textContent = d.error || 'not sent';
     return;
   }
