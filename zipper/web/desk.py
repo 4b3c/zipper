@@ -28,7 +28,7 @@ from .base import *
 from .base import chat, conversations
 from .feed import publish
 from .. import convcore, convhead, deskmarks, deskstate, stopturn
-from . import files, desk_agents
+from . import files, desk_agents, desk_origin
 
 GLYPH = '\U0001F5A5️'      # what marks a desk message in the thread
 TAIL_BYTES = 2_000_000           # first load reads this much of a transcript
@@ -79,6 +79,14 @@ HANDBACK_RE = re.compile(r'^<agent-message from="([^"]+)">\n(.*?)\n?</agent-mess
 NOTE_TAGS = ('task-id', 'tool-use-id', 'status', 'summary')
 
 
+def _user(it):
+    """A user prompt, marked with who wrote it when that was zipper, not him."""
+    o = desk_origin.origin(it['text'])
+    if o:
+        it.update(o)
+    return it
+
+
 def _harness(text):
     """A subagent's hand-back or a background task's notification, as an item; else None.
 
@@ -123,7 +131,7 @@ def _items(row):
         body = (row.get('content') or '').strip()
         if body and _harness(body):
             return [_harness(body)]
-        return [{'kind': 'user', 'text': body, 'queued': True}] if body else []
+        return [_user({'kind': 'user', 'text': body, 'queued': True})] if body else []
     if t not in ('user', 'assistant'):
         return []
     content = (row.get('message') or {}).get('content')
@@ -149,8 +157,8 @@ def _items(row):
             elif b.get('type') == 'text' and b.get('text', '').strip() and not meta and _harness(b['text']):
                 out.append(_harness(b['text']))
             elif b.get('type') == 'text' and b.get('text', '').strip() and not meta:
-                out.append({'kind': 'user', 'text': b['text'],
-                            'wake': b['text'].lstrip().startswith('<task-notification>')})
+                out.append(_user({'kind': 'user', 'text': b['text'],
+                                  'wake': b['text'].lstrip().startswith('<task-notification>')}))
             elif b.get('type') == 'image' and not meta:
                 out.append({'kind': 'user', 'text': '[image]'})
         return out
