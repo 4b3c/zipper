@@ -318,7 +318,14 @@ async def handle_threadrename(request: web.Request) -> web.Response:
         thread = await resolve_thread(int(thread_id))
         if thread is None:
             return web.json_response({"error": "thread not found"}, status=404)
-        await thread.edit(name=name)
+        if getattr(thread, "archived", False):
+            # Discord refuses any edit to an archived thread except unarchiving it,
+            # so the rename rides on that and the thread goes straight back: a
+            # settled conversation still gets its title, and stays settled.
+            await thread.edit(name=name, archived=False)
+            await thread.edit(archived=True)
+        else:
+            await thread.edit(name=name)
         return web.json_response({"ok": True, "name": name})
     except Exception as e:
         return web.json_response({"error": f"{type(e).__name__}: {e}"}, status=500)
