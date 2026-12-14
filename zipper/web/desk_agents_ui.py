@@ -92,7 +92,12 @@ function agentNotify(it){
 const HANDBACKS = {};
 function agentHandback(it){
   const a = agentBy(x => x.agentId === it.agent);
-  if (a) { a.report = it.text; drawAgent(a); return true; }
+  if (a) {
+    a.report = it.text;
+    // A resumed agent has no second result to say it finished; its hand-back is that.
+    if (a.resumed && !a.done) { a.done = true; a.state = 'done'; pollAgent(a); }
+    drawAgent(a); return true;
+  }
   if (!agentBy(x => !x.agentId)) return false;
   HANDBACKS[it.agent] = it.text;
   return true;
@@ -103,12 +108,16 @@ function agentIs(a, id){
   if (HANDBACKS[id]) { a.report = a.report || HANDBACKS[id]; delete HANDBACKS[id]; }
 }
 
-// SendMessage to a finished agent starts it again, in the same transcript.
-function agentResumed(it){
+// SendMessage to a finished agent starts it again, in the same transcript. Only
+// the parent's own stream counts, and only for a block it already drew a result
+// for: a subagent's transcript, or an earlier chunk of history (its own Stream),
+// can name a finished agent without resuming it, and must not reopen it.
+function agentResumed(stream, it){
+  if (stream.owner) return;
   let to = ''; try { to = JSON.parse(it.input).to || ''; } catch (e) {}
-  const a = to && agentBy(x => x.agentId === to);
+  const a = to && agentBy(x => x.agentId === to && x.stream === stream && x.done);
   if (!a) return;
-  a.done = false; a.stopped = false; a.state = 'running'; drawAgent(a);
+  a.done = false; a.stopped = false; a.resumed = true; a.state = 'running'; drawAgent(a); pollAgent(a);
 }
 
 function agentSettle(a){

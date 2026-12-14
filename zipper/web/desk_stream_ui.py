@@ -124,7 +124,7 @@ class Stream {
   tool(it){
     // An agent's hand-back is its report, shown by the agent block, not a step.
     if (it.name === 'SubagentHandback') { this.report = it.report || this.report; if (this.owner) drawAgent(this.owner); return; }
-    if (it.name === 'SendMessage') agentResumed(it);
+    if (it.name === 'SendMessage') agentResumed(this, it);
     if (it.agent) {
       this.group = null;
       const a = agentBlock(this, it);
