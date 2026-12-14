@@ -2,7 +2,8 @@
 
 Every turn starts with a user message, but many are written by zipper itself: a
 scheduled pass, a topic run or check, a peer zipper's report routed to a topic, a
-`zipper later` wakeup, a review verdict. On the desk those are blocks with a
+`zipper later` wakeup, a review verdict, the note put before his message after he
+stops a turn. On the desk those are blocks with a
 one-line title, collapsed, so the chat shows his words as his and nothing else.
 
 They are recognised by the fixed first line each sender writes, not by the
@@ -23,12 +24,15 @@ KINDS = (
     ('topic-check', re.compile(r'## The scheduled check of the topic "(?P<name>[^"]*)"'), 'Scheduled check of {name}'),
     ('peer', re.compile(r'## A message for the topic "(?P<name>[^"]*)"[\s\S]*?\n- (?P<sender>[^,\n]+),'),
      'Message from {sender} for {name}'),
+    ('stopped', re.compile(r'\[The operator stopped your previous turn'), 'You stopped the previous turn'),
     ('topic-chat', re.compile(r'The owner opened this conversation in the channel of the topic "(?P<name>[^"]*)"'),
      'Context for {name}'),
 )
 
 # A topic conversation's first prompt is the topic's context, then what he typed.
 THEIR_MESSAGE = '\n## Their message\n'
+# The note `stopturn` puts before his next message after he stops a turn.
+STOPPED_END = 'Their message:]'
 
 
 def origin(text):
@@ -49,6 +53,8 @@ def origin(text):
         said = ''
         if kind == 'topic-chat' and THEIR_MESSAGE in s:
             said = s.split(THEIR_MESSAGE, 1)[1].strip()
+        elif kind == 'stopped' and STOPPED_END in s:
+            said = s.split(STOPPED_END, 1)[1].strip()
         if len(t) > 140:
             t = t[:139].rstrip() + '…'
         return {'origin': kind, 'title': t, 'said': said}
