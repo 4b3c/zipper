@@ -8,11 +8,14 @@ kinds of work get a block of their own, since he wants to see them at a glance:
 - **Code review**: `zipper code review`. The block follows the review job
   (`/api/desk/review`) and draws the tester's own transcript inside it, with the
   same blocks, live, until the verdict.
+- **Agents**: each `Agent` call, following the subagent's own transcript
+  (`desk_agents_ui.py`).
 
 A machine message (a `[review]` verdict, a wakeup) is a collapsed block too, its
 first line as the summary. This script runs before the chat script and, inside its functions, uses its
 `$`, `api`, `esc` and `md`.
 """
+from .desk_agents_ui import AGENT_CSS, AGENT_JS
 
 STREAM_CSS = r"""
 .blk{margin:8px 0;font-size:13.5px;color:var(--dim);border:1px solid var(--line);border-radius:8px;background:var(--card);padding:0 12px}
@@ -34,7 +37,7 @@ STREAM_CSS = r"""
 .blk.sys{background:var(--me)}
 .blk.sys > .body{color:var(--fg);font-size:14px}
 .edge{text-align:center;color:var(--dim);font-size:12px;padding:6px 0 2px}
-"""
+""" + AGENT_CSS
 
 STREAM_JS = r"""
 const IMG = /\.(png|jpe?g|gif|webp|bmp)$/i;
@@ -70,11 +73,15 @@ function toolEl(it){
   return el;
 }
 
-// One conversation (or a tester's run) drawn into `root`.
+// One conversation (or a tester's or agent's run) drawn into `root`. `brief`
+// (true, or what to call it) draws the first message as the brief it was handed.
 class Stream {
   constructor(root, brief){ this.root = root; this.tools = {}; this.group = null; this.brief = brief; }
-  reset(){ this.root.innerHTML = ''; this.tools = {}; this.group = null; this.seen = false; }
+  reset(){ this.root.innerHTML = ''; this.tools = {}; this.group = null; this.seen = false; this.report = ''; }
   add(it){
+    if (it.kind === 'handback') { this.lastUser = null; return agentHandback(it) || this.sysBlock('An agent reported back', md(it.text)); }
+    // A background task ending: an agent block takes it; anything else is drawn as before.
+    if (it.kind === 'notify') { if (agentNotify(it)) return; it = {kind: 'user', text: it.text, wake: true}; }
     // `lastUser` only spans back-to-back user rows (the queued copy, then the
     // turn's own): anything drawn in between means a repeat is a new message.
     if (it.kind !== 'user') this.lastUser = null;
@@ -95,7 +102,7 @@ class Stream {
     if (this.brief && !this.seen) {
       // A tester's first message is the brief it was handed: long, and the same every time.
       this.seen = true;
-      const b = block('sys', '<b>The brief the tester was given</b>');
+      const b = block('sys', '<b>' + esc(this.brief === true ? 'The brief the tester was given' : this.brief) + '</b>');
       b.querySelector('.body').innerHTML = md(it.text);
       return this.root.appendChild(b);
     }
@@ -108,7 +115,22 @@ class Stream {
     const el = document.createElement('div'); el.className = 'msg user'; userBody(el, it.text);
     this.root.appendChild(el);
   }
+  sysBlock(title, html){
+    this.group = null;
+    const b = block('sys', '<b>' + esc(title) + '</b>');
+    b.querySelector('.body').innerHTML = html;
+    return this.root.appendChild(b);
+  }
   tool(it){
+    // An agent's hand-back is its report, shown by the agent block, not a step.
+    if (it.name === 'SubagentHandback') { this.report = it.report || this.report; if (this.owner) drawAgent(this.owner); return; }
+    if (it.name === 'SendMessage') agentResumed(it);
+    if (it.agent) {
+      this.group = null;
+      const a = agentBlock(this, it);
+      this.tools[it.id] = {el: a.b, it, agent: a};
+      return this.root.appendChild(a.b);
+    }
     const t = toolEl(it), cmd = it.cmd || '';
     this.tools[it.id] = {el: t, it};
     if (it.name === 'Bash' && REVIEW_RE.test(cmd)) {
@@ -137,6 +159,7 @@ class Stream {
   }
   result(it){
     const t = this.tools[it.id]; if (!t) return;
+    if (t.agent) { t.done = true; t.error = it.error; agentResult(t.agent, it); if (this.owner) drawAgent(this.owner); return; }
     const pre = document.createElement('pre'); if (it.error) pre.className = 'err';
     pre.textContent = it.text || '(no output)'; t.el.appendChild(pre);
     t.done = true; t.error = it.error;
@@ -154,6 +177,7 @@ class Stream {
       if (t.group) this.summarize(t.group);
       if (t.tests) { const st = t.tests.querySelector('.st'); st.className = 'st'; st.textContent = 'finished'; }
       if (t.review) { const st = t.review.querySelector('.st'); st.className = 'st'; st.textContent = 'see below'; }
+      if (t.agent) agentSettle(t.agent);
     });
   }
   summarize(g){
@@ -200,6 +224,7 @@ async function pollReview(r){
   try {
     const d = await api('/api/desk/review?slug=' + encodeURIComponent(r.slug) + '&round=' + r.round + '&after=' + r.offset);
     if (!d.ok) { r.st.textContent = d.error || 'unknown'; r.done = true; return; }
+    r.stream.session = d.session;
     if (r.offset < 0) r.stream.reset();
     const stick = r.stream.root.scrollHeight - r.stream.root.scrollTop - r.stream.root.clientHeight < 60;
     (d.items || []).forEach(it => r.stream.add(it));
@@ -223,4 +248,4 @@ async function pollReview(r){
   } catch (e) {} finally { r.busy = false; }
 }
 setInterval(() => { if (document.visibilityState === 'visible') REVIEWS.forEach(pollReview); }, 2500);
-"""
+""" + AGENT_JS
