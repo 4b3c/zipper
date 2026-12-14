@@ -332,6 +332,10 @@ tmux pane is involved, so the pane/thread coupling in HISTORY.md (2026-09-17) st
   (`desk_agents.py`) finds the subagent's transcript in `<session>/subagents/` by agent id,
   then the meta file's `toolUseId`, then a hash of the prompt (its first row), and returns
   `found: false` until one matches. Hand-backs and task notifications go to their block.
+- **Drafts**: what he has typed and not sent is kept per thread in `localStorage`
+  (`desk.draft.<thread>`, `desk.draft.new` before a conversation exists), so a reload or a
+  thread switch never loses it; sending clears it, and a failed send puts it back in its own
+  thread's draft. A send goes to the thread it was typed in, even if he moved on mid-upload.
 - **Pasted or dropped files** are uploaded to the attachments folder and added to the message
   as `attached file saved here: <path>`, the line Discord attachments use; the mirror posts
   them to the thread as files.

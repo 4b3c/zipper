@@ -240,7 +240,24 @@ async function earlier(){
 }
 $('#log').addEventListener('scroll', () => { if ($('#log').scrollTop < 300) earlier(); }, {passive: true});
 
+// What he has typed and not sent stays in the box across reloads and thread
+// switches: one draft per thread in localStorage ('new' for a conversation not
+// yet started), saved as he types and dropped once it is sent.
+function draftKey(tid){ return 'desk.draft.' + (tid || 'new'); }
+function saveDraft(){
+  if (S.draftFor == null) return;
+  const v = $('#box').value;
+  try { if (v.trim()) localStorage.setItem(draftKey(S.draftFor), v); else localStorage.removeItem(draftKey(S.draftFor)); } catch (e) {}
+}
+function loadDraft(tid){
+  saveDraft();
+  S.draftFor = tid || '';
+  let v = ''; try { v = localStorage.getItem(draftKey(tid)) || ''; } catch (e) {}
+  $('#box').value = v; grow();
+}
+
 function openConv(tid){
+  if (S.draftFor !== (tid || '')) loadDraft(tid);
   S.tid = tid; S.sendErr = ''; S.offset = -1; S.start = null; S.tools = {}; S.pending = []; REVIEWS.length = 0;
   if (S.stream) S.stream.group = null;
   document.body.classList.remove('lists');
@@ -284,24 +301,36 @@ $('#box').addEventListener('paste', e => {
 $('#compose').addEventListener('drop', e => { e.preventDefault(); [...e.dataTransfer.files].forEach(attach); });
 
 async function send(){
-  const box = $('#box'); const typed = box.value.trim();
+  const box = $('#box'), typed = box.value.trim(), from = S.tid || '';
   if (!typed && !S.atts.length) return;
   await Promise.all(S.atts.map(a => a.ready));
   const paths = S.atts.map(a => a.path).filter(Boolean);
   const text = [typed, paths.map(p => ATTACH + p).join('\n')].filter(Boolean).join('\n\n');
   if (!text) return;
   const atts = S.atts; S.atts = []; $('#atts').innerHTML = '';
-  box.value = ''; grow();
+  box.value = ''; grow(); saveDraft();
   const el = document.createElement('div'); el.className = 'msg user pending'; userBody(el, text);
   $('#log .inner').querySelector('.empty')?.remove();
   $('#log .inner').appendChild(el); $('#log').scrollTop = 1e9;
-  const d = await api('/api/desk/send', {thread_id: S.tid, text});
-  if (!d.ok) { el.remove(); box.value = typed; grow(); atts.forEach(a => { $('#atts').appendChild(a.chip); S.atts.push(a); }); S.sendErr = $('#err').textContent = d.error || 'not sent'; return; }
+  // `from`, not S.tid: he may have switched threads while the uploads finished.
+  const d = await api('/api/desk/send', {thread_id: from, text});
+  if (!d.ok) {
+    el.remove();
+    // Unsent goes back to its own thread's draft, wherever he is now.
+    if (S.draftFor === from) { box.value = typed; grow(); saveDraft(); }
+    else { try { localStorage.setItem(draftKey(from), typed); } catch (e) {} }
+    atts.forEach(a => { $('#atts').appendChild(a.chip); S.atts.push(a); });
+    S.sendErr = $('#err').textContent = d.error || 'not sent';
+    return;
+  }
   S.sendErr = '';
   if (d.note) { el.remove(); S.sendErr = $('#err').textContent = d.note; return; }
   if (/^stop$/i.test(text)) { el.remove(); }
-  if (!S.tid) { S.tid = d.thread_id; S.offset = -1; history.replaceState(null, '', '#' + d.thread_id); S.pending = [{text, el}]; loadList(); return; }
-  S.pending.push({text, el});
+  if (from || S.tid !== from) { if (S.tid === from) S.pending.push({text, el}); return; }
+  // The new conversation has a thread now, and what he types next is its draft.
+  try { localStorage.removeItem(draftKey('')); } catch (e) {}
+  S.draftFor = d.thread_id; saveDraft();
+  S.tid = d.thread_id; S.offset = -1; history.replaceState(null, '', '#' + d.thread_id); S.pending = [{text, el}]; loadList();
 }
 
 function grow(){ const b = $('#box'); b.style.height = 'auto'; b.style.height = Math.min(b.scrollHeight, innerHeight * .4) + 'px'; }
@@ -313,7 +342,7 @@ function grow(){ const b = $('#box'); b.style.height = 'auto'; b.style.height = 
 function beat(){ if (S.tid) api('/api/desk/presence', {thread_id: S.tid, here: true, seen: document.visibilityState === 'visible' && S.tid !== SIDE.hold}); }
 
 $('#box').addEventListener('keydown', e => { if (e.key === 'Enter' && !e.shiftKey && !e.isComposing) { e.preventDefault(); send(); } });
-$('#box').addEventListener('input', grow);
+$('#box').addEventListener('input', () => { grow(); saveDraft(); });
 $('#new').onclick = () => { history.pushState(null, '', '/desk'); openConv(''); };
 $('#stop').onclick = () => api('/api/desk/send', {thread_id: S.tid, text: 'stop'});
 $('#menu').onclick = () => document.body.classList.toggle('lists');
