@@ -806,6 +806,7 @@ def deliver(thread_id, text, source='discord'):
     under `-p`; nothing here posts it.
     """
     from . import convhead          # imported here: convhead imports this module
+    mark_message(thread_id, source)
     note_delivery(thread_id, text, 'desk' if source == 'desk' else 'discord')
     r = convhead.deliver(thread_id, text, wait='echo')
     if not r.get('ok'):
@@ -815,3 +816,15 @@ def deliver(thread_id, text, source='discord'):
     # brand-new one are still worth telling apart; "live" is gone, because
     # every turn now starts its own process and none of them is already up.
     return dict(r, state='resumed' if r.get('resumed') else 'new')
+
+
+def mark_message(thread_id, source):
+    """Tell the desk's sidebar a message arrived (`deskmarks.on_message`): a
+    settled or snoozed thread comes back, and his own message clears `needs`.
+    Before the handover, so the row moves while the turn starts. The sidebar is
+    never worth a lost message, so a failure here is swallowed."""
+    try:
+        from . import deskmarks
+        deskmarks.on_message(thread_id, source)
+    except Exception:
+        pass

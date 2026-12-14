@@ -350,6 +350,34 @@ tmux pane is involved, so the pane/thread coupling in HISTORY.md (2026-09-17) st
   with `nosniff` and a sandbox CSP, and only images, PDF and media keep their type, so an
   HTML or SVG file can't run script on the dashboard's origin. `.pem`, `.key`, `.env` and
   the like are listed, never served. A path in `code` in the chat opens in the viewer.
+- **The sidebar** (`desk_list.py`, UI in `desk_side_ui.py`) puts every thread on one of five
+  shelves, top to bottom. **Pinned**, in pin order. **Working**: a turn is running (or ended
+  under 2 s ago), newest message first. **Active**: everything else, by when it last came
+  back, meaning his last message from either door or the last turn's end, whichever is later.
+  **Snoozed**: a manual snooze, or a pending `zipper later` wakeup (read from later's own jobs,
+  with its note), by wake time. **Settled**: his mark-done, newest first. Active and Settled
+  page ("Show more"); nothing is cut, and **nothing ever settles by age**.
+- **Marks** (`zipper/deskmarks.py`) are one file per thread in `Inbox/desk-marks/`, each
+  read-modify-written under its own flock and replaced whole. Kept out of the registry so the
+  heartbeat's writes never share a lock with delivery provenance. Writers:
+  `convcore.deliver` and `later.run` record a message before handing it over, which unsettles
+  and unsnoozes the thread (his own message also counts as seen and clears `needs`);
+  `convhead._run_turn` and the Stop hook record a turn's end, and whether it failed (a
+  `stop` is not a failure); the page records views and his choices (`/api/desk/mark`).
+- **Dots**: working (pulsing), needs you (amber), failed (red: the last turn errored or never
+  delivered), unseen (green: a turn ended or a snooze woke after he last viewed it, or he
+  marked it unread). A thread counts as viewed while it is open in a visible tab, and when he
+  writes in it from Discord. Read rows with nothing new dim slightly.
+- **Actions** (hover ⋯, right-click, or keys): pin, settle, snooze (1 hour, 3 hours, 18:00,
+  tomorrow 09:00, Monday 09:00 in the browser's timezone, sent as a timestamp), unsnooze, mark
+  unread, and undo of the last one. Settling archives the Discord thread; the next message in
+  it from either side unarchives it. A snooze ends by its time passing, read lazily, so it
+  starts no turn. Keys, with the message box unfocused (Esc leaves it): `j`/`k` or Alt+↑/↓
+  move, `e` settle, `p` pin, `s` snooze then `1`-`5` (`0` unsnoozes), `u` unread, `c` new,
+  `z` or Ctrl+Z undo, `?` the list. While typing, Alt+Shift+E/P/S/U/Z.
+- **The needs-you seam.** `deskmarks.set_needs(thread_id, True)` after a turn whose reply asks
+  him something: the amber dot, and a snoozed or settled thread comes back. His next message
+  from either door clears it. Nothing calls it yet; the classifier will, after `turn_ended`.
 - **Layout.** Chats and Files are independent toggles in the top bar: both on splits the
   page in half (chats and the open chat left, the tree and the open file right), one on
   takes the full width, neither shows nothing. Opening a file turns Files on. The tree

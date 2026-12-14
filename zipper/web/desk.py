@@ -27,40 +27,21 @@ import os, re, json, shutil, time, threading
 from .base import *
 from .base import chat, conversations
 from .feed import publish
-from .. import convcore, convhead, deskstate, stopturn
+from .. import convcore, convhead, deskmarks, deskstate, stopturn
 from . import files, desk_agents
 
 GLYPH = '\U0001F5A5️'      # what marks a desk message in the thread
 TAIL_BYTES = 2_000_000           # first load reads this much of a transcript
 CLIP = 4000                      # tool inputs and results shown, per call
-LIST_MAX = 60
 
 
 # ---------------------------------------------------------------- listing
 
-def rows():
-    """The conversations the desk can open: every thread, newest first.
-
-    `local-` rows are dashboard panes, which have no thread to mirror into; they
-    stay on the terminal card. The title is the cheap one (Claude's own, then the
-    registry's) -- `conv._row_title` can ask Discord, and a list refreshed every
-    few seconds must never wait on the network.
-    """
-    out = []
-    for r in conversations.listing():
-        tid = str(r['thread_id'])
-        if tid.startswith('local-'):
-            continue
-        out.append({'thread_id': tid,
-                    'title': conversations.title(tid) or r.get('title') or 'conversation',
-                    'desk': bool(r.get('desk')),
-                    'running': convhead.turn_running(tid),
-                    'idle_for': r.get('idle_for'),
-                    'last': r.get('last_active_ts') or 0,
-                    'tokens': r.get('context_tokens') or 0})
-        if len(out) >= LIST_MAX:
-            break
-    return out
+def rows(active=None, settled=None, current=''):
+    """The sidebar's shelves (`desk_list.py`)."""
+    from . import desk_list
+    return desk_list.rows(desk_list.ACTIVE_PAGE if active is None else active,
+                          desk_list.SETTLED_PAGE if settled is None else settled, current)
 
 
 # ---------------------------------------------------------------- transcript
@@ -531,7 +512,13 @@ def get(handler):
         from .desk_stats import html
         handler._send(200, json.dumps({'html': html()}), 'application/json')
     elif path == '/api/desk/list':
-        handler._send(200, json.dumps({'conversations': rows()}), 'application/json')
+        def n(k):
+            try:
+                return max(0, int((q.get(k) or [''])[0]))
+            except ValueError:
+                return None
+        handler._send(200, json.dumps(rows(n('active'), n('settled'), (q.get('t') or [''])[0])),
+                      'application/json')
     elif path == '/api/desk/review':
         try:
             after = int((q.get('after') or ['-1'])[0])
@@ -593,7 +580,13 @@ def post(handler):
     elif path == '/api/desk/presence':
         if body.get('thread_id'):
             deskstate.mark(body['thread_id'], bool(body.get('here')))
+            if body.get('seen'):
+                deskmarks.seen(body['thread_id'])
         res = {'ok': True}
+    elif path == '/api/desk/mark':
+        from . import desk_list
+        res = desk_list.act(body.get('thread_id'), body.get('action') or '',
+                            until=body.get('until'), state=body.get('state'))
     else:
         handler._send(404, json.dumps({'ok': False, 'error': 'no such route'}),
                       'application/json')

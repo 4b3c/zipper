@@ -1,0 +1,167 @@
+"""The desk's sidebar: every thread conversation, on one of five shelves.
+
+    pinned    his pins, in the order he pinned them
+    working   a turn is running; newest message first
+    active    the rest, by when each last came back: his last message (either
+              door) or the last turn's end, whichever is later
+    snoozed   a manual snooze, or a pending `zipper later` wakeup; by wake time
+    settled   his mark-done, newest first
+
+Shelves are derived on every read from three records, none copied: the
+registry (`conversations.listing`), the turn lock (`convhead.turn_running`), and
+the marks (`zipper/deskmarks.py`), plus `later`'s own jobs for wakeups. A snooze
+needs no timer to end it: once its time has passed it simply stops counting,
+and the row is back on Active with the unseen dot.
+
+Nothing settles a thread by age. Active and Settled are paged rather than cut,
+so an old conversation is one "Show more" away, never gone.
+"""
+import datetime, time
+
+from .base import conversations
+from .. import convhead, deskmarks
+
+GRACE = 2.0          # seconds a finished turn stays on Working, so a row does not flicker
+ACTIVE_PAGE = 40
+SETTLED_PAGE = 10
+SHELVES = (('pinned', 'Pinned'), ('working', 'Working'), ('active', 'Active'),
+           ('snoozed', 'Snoozed'), ('settled', 'Settled'))
+
+
+def _num(v):
+    return v if isinstance(v, (int, float)) and not isinstance(v, bool) else 0
+
+
+def wakeups():
+    """{thread: the next pending `zipper later` job}, read from later's own files."""
+    from .. import later
+    out = {}
+    for j in later.jobs():
+        if j.get('state') != 'waiting' or not j.get('thread'):
+            continue
+        try:
+            due = datetime.datetime.fromisoformat(j['due']).timestamp() if j.get('due') else None
+        except (TypeError, ValueError):
+            due = None
+        cur = out.get(str(j['thread']))
+        # The soonest timed wakeup wins; an --after job (no time) only if there is none.
+        if cur is None or (due is not None and (cur['due'] is None or due < cur['due'])):
+            out[str(j['thread'])] = {'due': due, 'note': j.get('note') or '',
+                                     'after': j.get('after') or ''}
+    return out
+
+
+def place(row, rec, job, running, now):
+    """One conversation's shelf, dots and sort key. Pure: everything is passed in."""
+    tid = row['thread_id']
+    turn_end = _num(rec.get('turn_end'))
+    snooze = _num(rec.get('snoozed_until'))
+    working = bool(running) or (0 < now - turn_end < GRACE)
+    viewed = _num(rec.get('last_viewed'))
+    woke = snooze if 0 < snooze <= now else 0
+    unseen = bool(rec.get('unread')) or turn_end > viewed or woke > viewed
+    came = max(_num(rec.get('msg_at')), turn_end, woke, _num(row.get('last')))
+    out = {'thread_id': tid, 'title': row.get('title') or 'conversation',
+           'desk': bool(row.get('desk')), 'tokens': row.get('tokens') or 0,
+           'pinned': bool(rec.get('pinned_at')), 'settled': bool(rec.get('settled_at')),
+           'snoozed': snooze > now, 'working': bool(running),
+           'needs': bool(rec.get('needs')),
+           'failed': (rec.get('failed') or row.get('error') or '') if not running else '',
+           'unseen': unseen and not running, 'wake': None, 'note': '', 'after': ''}
+    if rec.get('pinned_at'):
+        shelf, key = 'pinned', _num(rec['pinned_at'])
+    elif working:
+        shelf, key = 'working', -max(_num(rec.get('sent_at')), _num(row.get('last')))
+    elif rec.get('settled_at'):
+        shelf, key = 'settled', -_num(rec['settled_at'])
+    elif snooze > now:
+        shelf, key = 'snoozed', snooze
+        out['wake'] = snooze
+    elif job:
+        shelf, key = 'snoozed', job['due'] if job['due'] is not None else float('inf')
+        out.update(wake=job['due'], note=job['note'][:200], after=job['after'][:120])
+    else:
+        shelf, key = 'active', -came
+    out['shelf'] = shelf
+    out['at'] = {'settled': _num(rec.get('settled_at'))}.get(shelf, came)
+    # Read with nothing new: dimmed a little. Never a thread that wants him.
+    out['dim'] = not (out['working'] or out['needs'] or out['failed'] or out['unseen'])
+    return out, key
+
+
+def arrange(rows, marks, jobs, running, now, active=ACTIVE_PAGE, settled=SETTLED_PAGE):
+    """The five shelves, in order. `active`/`settled` say how many of each to show."""
+    found = {k: [] for k, _ in SHELVES}
+    for row in rows:
+        tid = row['thread_id']
+        r, key = place(row, marks.get(tid) or {}, jobs.get(tid), running(tid), now)
+        found[r['shelf']].append((key, tid, r))
+    limit = {'active': active, 'settled': settled}
+    out = []
+    for k, title in SHELVES:
+        items = [r for _, _, r in sorted(found[k], key=lambda x: (x[0], x[1]))]
+        n = limit.get(k)
+        shown = items if n is None else items[:max(0, n)]
+        out.append({'key': k, 'title': title, 'rows': shown, 'total': len(items)})
+    return out
+
+
+def rows(active=ACTIVE_PAGE, settled=SETTLED_PAGE, current=''):
+    """What `/api/desk/list` returns: the shelves, and the open thread's row
+    wherever it sits (it may be on a page not yet shown).
+
+    `local-` rows are dashboard panes, which have no thread to mirror into; they
+    stay on the terminal card. The title is the cheap one (Claude's own, then the
+    registry's) -- `conv._row_title` can ask Discord, and a list refreshed every
+    few seconds must never wait on the network.
+    """
+    base = []
+    for r in conversations.listing():
+        tid = str(r['thread_id'])
+        if tid.startswith('local-'):
+            continue
+        base.append({'thread_id': tid,
+                     'title': conversations.title(tid) or r.get('title') or 'conversation',
+                     'desk': bool(r.get('desk')), 'last': r.get('last_active_ts') or 0,
+                     'tokens': r.get('context_tokens') or 0, 'error': r.get('desk_error') or ''})
+    marks = deskmarks.every()
+    try:
+        jobs = wakeups()
+    except Exception:
+        jobs = {}
+    shelves = arrange(base, marks, jobs, convhead.turn_running, time.time(), active, settled)
+    cur = None
+    if current:
+        cur = next((r for s in shelves for r in s['rows'] if r['thread_id'] == current), None)
+        if cur is None:
+            row = next((b for b in base if b['thread_id'] == current), None)
+            if row:
+                cur = place(row, marks.get(current) or {}, jobs.get(current),
+                            convhead.turn_running(current), time.time())[0]
+    return {'shelves': shelves, 'current': cur, 'now': time.time()}
+
+
+def act(tid, action, until=None, state=None):
+    """A row's menu or shortcut. Settling also archives the Discord thread, in the
+    background: the next message posted in it, from either side, unarchives it
+    (bot/server.py `handle_threadarchive`), which is what makes new activity
+    bring a settled thread back on Discord too."""
+    import threading
+    from .base import chat
+    tid = str(tid or '')
+    if not deskmarks._ok(tid) or not conversations.load().get(tid):
+        return {'ok': False, 'error': 'no such conversation'}
+    try:
+        before, after = deskmarks.act(tid, action, until=until, state=state)
+    except (TypeError, ValueError) as e:
+        return {'ok': False, 'error': str(e)}
+    if after.get('settled_at') and not before.get('settled_at'):
+        threading.Thread(target=_archive, args=(chat, tid), daemon=True).start()
+    return {'ok': True, 'thread_id': tid, 'before': before, 'after': after}
+
+
+def _archive(chat, tid):
+    try:
+        chat.discord_archive(tid)
+    except Exception:
+        pass        # Discord is a mirror; the shelf is already right

@@ -296,7 +296,36 @@ def _run_turn(thread_id, text, timeout, out, on_echo=None, on_queue=None):
     """
     timeout = TURN_TIMEOUT if timeout is None else timeout
     mode = os.environ.get('ZIPPER_PERMISSION_MODE', 'auto')
+    t0 = time.time()
+    try:
+        return _turn(thread_id, text, timeout, mode, out, on_echo, on_queue)
+    finally:
+        _mark_end(thread_id, out, t0)
 
+
+def _mark_end(thread_id, out, t0):
+    """Tell the desk's sidebar the turn is over, and whether it failed.
+
+    A stopped turn is not a failure, and neither is one that never ran because
+    `stop` dropped it from the queue. The Stop hook records the end too, since
+    this reader dies with the web server while the turn it started does not.
+    """
+    try:
+        from . import deskmarks, stopturn
+        if not out['echoed'] and not out['error']:
+            return
+        failed = ''
+        if not stopturn.stopped_since(thread_id, t0):
+            failed = '' if out['turn_ok'] else (out['error'] or 'the turn failed')
+            if not failed and str(thread_id).isdigit():
+                from . import turnstatus
+                failed = turnstatus.api_error(thread_id)
+        deskmarks.turn_ended(thread_id, failed)
+    except Exception:
+        pass
+
+
+def _turn(thread_id, text, timeout, mode, out, on_echo, on_queue):
     try:
         with _turn_lock(thread_id, timeout, on_queue=on_queue) as waited:
             out['queued_for'] = waited
