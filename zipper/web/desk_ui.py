@@ -187,6 +187,7 @@ async function poll(){
     if (tid !== S.tid || !d.items) return;
     const stick = atBottom() || S.offset < 0;
     S.stream = S.stream || new Stream($('#log .inner'));
+    S.stream.session = d.session;
     if (S.offset < 0) { S.stream.reset(); REVIEWS.length = 0; }
     d.items.forEach(it => S.stream.add(it));
     S.offset = d.offset;

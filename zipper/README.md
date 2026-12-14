@@ -326,6 +326,12 @@ tmux pane is involved, so the pane/thread coupling in HISTORY.md (2026-09-17) st
   `/api/desk/review` (the job, plus the tester's transcript) and draws the tester working,
   live, until the verdict. The tester can be followed because `review.tester` gives it a
   `--session-id` of its own and saves it on the job (`testers`, by round) before it starts.
+  Each `Agent` call is an agent block (`desk_agents_ui.py`): description, type, starting /
+  running / done / failed / stopped, a live count of its steps with the latest, its own
+  transcript inside, and its report under the header, clipped. `/api/desk/agent`
+  (`desk_agents.py`) finds the subagent's transcript in `<session>/subagents/` by agent id,
+  then the meta file's `toolUseId`, then a hash of the prompt (its first row), and returns
+  `found: false` until one matches. Hand-backs and task notifications go to their block.
 - **Pasted or dropped files** are uploaded to the attachments folder and added to the message
   as `attached file saved here: <path>`, the line Discord attachments use; the mirror posts
   them to the thread as files.

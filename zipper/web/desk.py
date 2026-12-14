@@ -22,13 +22,13 @@ What the page adds over Discord:
 Any Discord thread can be opened here too, which is how a phone conversation
 comes to the desk: it is the same conversation, so there is nothing to carry.
 """
-import os, json, shutil, time, threading
+import os, re, json, shutil, time, threading
 
 from .base import *
 from .base import chat, conversations
 from .feed import publish
 from .. import convcore, convhead, deskmarks, deskstate, stopturn
-from . import files
+from . import files, desk_agents
 
 GLYPH = '\U0001F5A5️'      # what marks a desk message in the thread
 TAIL_BYTES = 2_000_000           # first load reads this much of a transcript
@@ -74,11 +74,55 @@ def _result_text(block):
     return _clip(c or '')
 
 
+REPORT_CLIP = 40000
+HANDBACK_RE = re.compile(r'^<agent-message from="([^"]+)">\n(.*?)\n?</agent-message>\s*$', re.S)
+NOTE_TAGS = ('task-id', 'tool-use-id', 'status', 'summary')
+
+
+def _harness(text):
+    """A subagent's hand-back or a background task's notification, as an item; else None.
+
+    Both reach the parent as queued prompts. On the desk they belong to the agent
+    block they are about (desk_stream_ui.py), not in the chat as his messages.
+    """
+    s = text.lstrip()
+    m = HANDBACK_RE.match(s)
+    if m and '[Subagent hand-back]' in m.group(2):
+        body = m.group(2).split('The report follows:\n', 1)[-1]
+        # The harness indents every line of the report by two spaces.
+        body = '\n'.join(ln[2:] if ln.startswith('  ') else ln for ln in body.split('\n'))
+        return {'kind': 'handback', 'agent': m.group(1), 'text': body.strip()[:REPORT_CLIP]}
+    if s.startswith('<task-notification>'):
+        it = {'kind': 'notify', 'text': text}
+        for tag in NOTE_TAGS:
+            m = re.search(r'<%s>(.*?)</%s>' % (tag, tag), s, re.S)
+            it[tag.replace('-', '_')] = m.group(1).strip() if m else ''
+        return it
+    return None
+
+
+def _agent_result(row, b):
+    """What the parent's `Agent` result says: the agent's id, whether it went to the background, its report."""
+    tur = row.get('toolUseResult') if isinstance(row.get('toolUseResult'), dict) else {}
+    text = _result_text(b)
+    m = re.search(r'\bagentId: ([A-Za-z0-9_-]+)', text)
+    out = {'agent': tur.get('agentId') or (m.group(1) if m else '')}
+    if tur.get('status') == 'async_launched' or text.startswith('Async agent launched'):
+        out['async'] = True
+    rep = tur.get('handbackReport')
+    if isinstance(rep, dict) and isinstance(rep.get('text'), str):
+        out['report'] = rep['text'][:REPORT_CLIP]
+    return out
+
+
 def _items(row):
-    """What one transcript row puts on screen. Shapes: user, assistant, tool, result."""
+    """What one transcript row puts on screen. Shapes: user, assistant, tool, result,
+    and for subagents: handback (its report) and notify (a background task ended)."""
     t = row.get('type')
     if t == 'queue-operation' and row.get('operation') == 'enqueue':
         body = (row.get('content') or '').strip()
+        if body and _harness(body):
+            return [_harness(body)]
         return [{'kind': 'user', 'text': body, 'queued': True}] if body else []
     if t not in ('user', 'assistant'):
         return []
@@ -96,8 +140,14 @@ def _items(row):
             if not isinstance(b, dict):
                 continue
             if b.get('type') == 'tool_result':
-                out.append({'kind': 'result', 'id': b.get('tool_use_id'),
-                            'text': _result_text(b), 'error': bool(b.get('is_error'))})
+                it = {'kind': 'result', 'id': b.get('tool_use_id'),
+                      'text': _result_text(b), 'error': bool(b.get('is_error'))}
+                tur = row.get('toolUseResult')
+                if 'agentId: ' in it['text'] or (isinstance(tur, dict) and tur.get('agentId')):
+                    it.update(_agent_result(row, b))
+                out.append(it)
+            elif b.get('type') == 'text' and b.get('text', '').strip() and not meta and _harness(b['text']):
+                out.append(_harness(b['text']))
             elif b.get('type') == 'text' and b.get('text', '').strip() and not meta:
                 out.append({'kind': 'user', 'text': b['text'],
                             'wake': b['text'].lstrip().startswith('<task-notification>')})
@@ -111,12 +161,21 @@ def _items(row):
             out.append({'kind': 'assistant', 'text': b['text']})
         elif b.get('type') == 'tool_use':
             inp = b.get('input') if isinstance(b.get('input'), dict) else {}
-            out.append({'kind': 'tool', 'id': b.get('id'), 'name': b.get('name') or 'tool',
-                        'summary': _summary(b.get('name'), inp),
-                        # The command itself, so the page can tell a test run or a
-                        # code review from any other command (desk_stream_ui.py).
-                        'cmd': (inp.get('command') or '')[:2000] if isinstance(inp.get('command'), str) else '',
-                        'input': _clip(b.get('input') or {})})
+            it = {'kind': 'tool', 'id': b.get('id'), 'name': b.get('name') or 'tool',
+                  'summary': _summary(b.get('name'), inp),
+                  # The command itself, so the page can tell a test run or a
+                  # code review from any other command (desk_stream_ui.py).
+                  'cmd': (inp.get('command') or '')[:2000] if isinstance(inp.get('command'), str) else '',
+                  'input': _clip(b.get('input') or {})}
+            if it['name'] in ('Agent', 'Task'):
+                # Enough for the agent block to name itself and find its transcript.
+                it['agent'] = {'description': str(inp.get('description') or '')[:200],
+                               'type': str(inp.get('subagent_type') or 'general-purpose')[:80],
+                               'background': bool(inp.get('run_in_background')),
+                               'phash': desk_agents.phash(inp.get('prompt') if isinstance(inp.get('prompt'), str) else '')}
+            elif it['name'] == 'SubagentHandback' and isinstance(inp.get('message'), str):
+                it['report'] = inp['message'][:REPORT_CLIP]
+            out.append(it)
     return out
 
 
@@ -134,6 +193,8 @@ def log(tid, after=-1, before=None):
     """
     p = _path(tid)
     res = {'items': [], 'offset': 0, 'start': 0, 'running': convhead.turn_running(str(tid)),
+           # Agent blocks ask for their transcripts by this (`/api/desk/agent`).
+           'session': os.path.basename(p)[:-len('.jsonl')] if p else '',
            'error': (conversations.load().get(str(tid)) or {}).get('desk_error') or ''}
     if p:
         res.update(_earlier(p, before) if before is not None else _read(p, after))
@@ -232,6 +293,7 @@ def review(slug, rnd='', after=-1):
         out['state'] = 'superseded'
     sid = (job.get('testers') or {}).get(rnd)
     p = convhead.transcript(sid) if sid else ''
+    out['session'] = sid or ''
     if p:
         out.update(_read(p, after))
     return out
@@ -464,6 +526,15 @@ def get(handler):
             after = -1
         handler._send(200, json.dumps(review((q.get('slug') or [''])[0],
                                              (q.get('round') or [''])[0], after)),
+                      'application/json')
+    elif path == '/api/desk/agent':
+        arg = lambda k: (q.get(k) or [''])[0]
+        try:
+            after = int(arg('after') or -1)
+        except ValueError:
+            after = -1
+        handler._send(200, json.dumps(desk_agents.agent(arg('s'), arg('id'), after,
+                                                        arg('agent'), arg('p'))),
                       'application/json')
     elif path == '/api/desk/log':
         tid = (q.get('t') or [''])[0]
