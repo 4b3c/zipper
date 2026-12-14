@@ -239,6 +239,7 @@ def run(jid):
     # takes the same steps itself, with `wait='turn'`.
     from . import convhead
     text = message(job, result)
+    conversations.mark_message(job['thread'], 'later')     # not his: needs stays
     conversations.note_delivery(job['thread'], text)
     r = convhead.deliver(job['thread'], text, wait='turn')
     if not r.get('echoed'):

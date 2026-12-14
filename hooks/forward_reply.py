@@ -294,6 +294,14 @@ def main():
         _log('skip  no discord thread (tid=%r)' % tid)
         return
 
+    # The desk's sidebar learns the turn ended (`deskmarks`), typed or not:
+    # `convhead` records it too, but its reader dies with the web server.
+    try:
+        from zipper import deskmarks
+        deskmarks.turn_ended(tid)
+    except Exception:
+        pass
+
     if not any(conversations.delivered(tid, u) for u in (turn_users or [last_user])):
         # Typed at the keyboard; they already saw it. Logged anyway, because
         # "decided it was typed" is exactly the wrong call that ate a reply
