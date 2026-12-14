@@ -169,7 +169,7 @@ $('#view').addEventListener('click', e => {
   else if (act === 'chat') {
     showPane('c', true);
     const box = $('#box'); const at = box.selectionStart ?? box.value.length; const ins = (at && !/\s$/.test(box.value.slice(0, at)) ? ' ' : '') + F.open.abs + ' ';
-    box.value = box.value.slice(0, at) + ins + box.value.slice(at); grow(); box.focus();
+    box.value = box.value.slice(0, at) + ins + box.value.slice(at); grow(); saveDraft(); box.focus();
   }
 });
 
