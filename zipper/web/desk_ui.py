@@ -9,6 +9,7 @@ from .desk_files_ui import FILES_CSS, FILES_JS
 from .desk_stream_ui import STREAM_CSS, STREAM_JS
 from .desk_stats import CSS as STATS_CSS
 from .desk_side_ui import SIDE_CSS, SIDE_JS
+from .desk_graph_ui import GRAPH_CSS, GRAPH_JS
 
 CSS = r"""
 :root{--bg:#fbfaf8;--fg:#1c1a17;--dim:#6d675e;--line:#e2ded6;--card:#fff;--accent:#8c1d40;--warn:#b3541e;--ok:#3f6f4a;--me:#f1ece4;--sel:#e4dccf}
@@ -28,8 +29,8 @@ button:hover{border-color:var(--dim)}
 .toggles button.on{background:var(--sel);color:var(--fg);font-weight:600}
 #panes{flex:1;display:flex;min-height:0}
 .pane{flex:1 1 0;display:flex;min-width:0;min-height:0}
-body.c.f #files{border-left:1px solid var(--line)}
-body:not(.c) #chats,body:not(.f) #files{display:none}
+body.c.f #files,body.c.g #graph,body.f.g #graph{border-left:1px solid var(--line)}
+body:not(.c) #chats,body:not(.f) #files,body:not(.g) #graph{display:none}
 #side,#fside{width:240px;flex:none;border-right:1px solid var(--line);display:flex;flex-direction:column;min-height:0}
 .shead{display:flex;align-items:center;gap:8px;padding:10px 12px 4px;min-height:40px}
 .shead b{flex:1;font-size:13px;color:var(--dim);text-transform:uppercase;letter-spacing:.06em}
@@ -394,10 +395,11 @@ openConv(location.hash.slice(1));
 def page():
     return ('<!doctype html><html><head><meta charset="utf-8">'
             '<meta name="viewport" content="width=device-width,initial-scale=1">'
-            '<title>Desk · Zipper</title><style>%s%s%s%s%s</style></head><body class="c">'
+            '<title>Desk · Zipper</title><style>%s</style></head><body class="c">'
             '<header id="bar"><a class="home" href="/" title="Dashboard">&larr;</a><b>Desk</b>'
             '<div class="toggles"><button data-pane="c" title="Show or hide the chats">Chats</button>'
-            '<button data-pane="f" title="Show or hide the files">Files</button></div></header>'
+            '<button data-pane="f" title="Show or hide the files">Files</button>'
+            '<button data-pane="g" title="Show or hide the graph of the vault\'s links">Graph</button></div></header>'
             '<div id="panes">'
             '<section id="chats" class="pane">'
             '<aside id="side"><div class="shead"><b>Chats</b>'
@@ -415,6 +417,14 @@ def page():
             '<aside id="fside"><div class="shead"><b>Files</b></div><div class="roots"></div>'
             '<div id="tree"></div></aside>'
             '<section id="view"><div class="vempty">Pick a file on the left.</div></section>'
-            '</section></div>'
-            '<script>%s%s%s%s%s</script></body></html>') % (CSS, FILES_CSS, STREAM_CSS, STATS_CSS, SIDE_CSS,
-                                                     MD, STREAM_JS, SIDE_JS, JS, FILES_JS)
+            '</section>'
+            '<section id="graph" class="pane"><canvas id="gcv"></canvas>'
+            '<div class="gctl"><input id="gq" type="search" placeholder="Search files, or #tag">'
+            '<span class="gcount"></span>'
+            '<button id="glocal" title="Only the open file and what links to it">Local</button>'
+            '<button id="gopt" title="Filters, groups and forces">&#9881;</button></div>'
+            '<div id="gset"></div></section></div>'
+            '<script>%s</script></body></html>') % (
+                ''.join((CSS, FILES_CSS, STREAM_CSS, STATS_CSS, SIDE_CSS, GRAPH_CSS)),
+                # The graph script reads the chat script's helpers and is read by the files script.
+                ''.join((MD, STREAM_JS, SIDE_JS, JS, GRAPH_JS, FILES_JS)))
