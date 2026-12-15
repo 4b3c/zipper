@@ -119,6 +119,13 @@ def rows(active=ACTIVE_PAGE, settled=SETTLED_PAGE, current=''):
     Claude's own, then the registry's) -- `conv._row_title` can ask Discord, and a list refreshed every
     few seconds must never wait on the network.
     """
+    # One registry read for the whole pass: `title()` asks per row, and ~250
+    # rows each parsing the registry made this take most of a second.
+    with conversations.snapshot():
+        return _rows(active, settled, current)
+
+
+def _rows(active, settled, current):
     base = []
     for r in conversations.listing():
         tid = str(r['thread_id'])

@@ -153,14 +153,17 @@ def snapshot(registry=True):
 
     **Read-only.** `mutate()` always reads fresh, but a caller that writes
     should pass `registry=False` so nothing it decides from is stale. Thread-
-    local, so the web server's other threads never see it.
+    local, so the web server's other threads never see it. Nests: an inner
+    block (`listing()` inside the desk's list) restores the outer one's reads
+    on exit, so the caller keeps its single read for the rest of its pass.
     """
+    prev = (getattr(_TL, 'live', None), getattr(_TL, 'snap', None))
     _TL.live = live_sessions()
     _TL.snap = _read() if registry else None
     try:
         yield
     finally:
-        _TL.live = _TL.snap = None
+        _TL.live, _TL.snap = prev
 
 
 def alive(thread_id):
