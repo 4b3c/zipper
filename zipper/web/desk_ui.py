@@ -359,7 +359,9 @@ async function send(){
   S.sendErr = '';
   if (d.note) { el.remove(); S.sendErr = $('#err').textContent = d.note; if (S.tid === from) busy(S.running); return; }
   if (/^stop$/i.test(text)) { el.remove(); }
-  if (from || S.tid !== from) { if (S.tid === from) S.pending.push({text, el}); return; }
+  // The server has already moved the row (a settled thread comes back): show it
+  // now rather than at the next six-second refresh.
+  if (from || S.tid !== from) { if (S.tid === from) S.pending.push({text, el}); loadList(); return; }
   // The new conversation has a thread now, and what he types next is its draft.
   try { localStorage.removeItem(draftKey('')); } catch (e) {}
   S.draftFor = d.thread_id; saveDraft();

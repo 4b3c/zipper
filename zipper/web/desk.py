@@ -522,6 +522,10 @@ def send(tid, text):
         if stopturn.is_stop(text):
             return dict(stop(tid), thread_id=tid)
     conversations.touch(tid, desk_error='')
+    # The sidebar moves now, not after the mirror and the handover: a settled or
+    # snoozed thread he writes in comes back while the page is still listening.
+    # `convcore.deliver` marks it again before the handover, which is harmless.
+    convcore.mark_message(tid, 'desk')
     body = stopturn.take_note(tid) + text
     deskstate.mark(tid, True)       # he just typed: he is here
     threading.Thread(target=_handoff, args=(tid, text, body, mirror), daemon=True).start()
