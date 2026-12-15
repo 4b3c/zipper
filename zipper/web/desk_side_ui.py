@@ -30,6 +30,8 @@ SIDE_CSS = r"""
 .conv .act{visibility:hidden;border:0;background:none;padding:0 3px;color:var(--dim);font-size:16px;line-height:20px}
 .conv:hover .act,.conv.menu .act{visibility:visible}
 .conv .act:hover{color:var(--fg)}
+.conv .act.done{font-size:14px}
+.conv.gone{opacity:0;max-height:0;padding-top:0;padding-bottom:0;overflow:hidden;transition:opacity .12s,max-height .15s,padding .15s}
 #list .more{display:block;width:calc(100% - 16px);margin:4px 8px;font-size:12px;color:var(--dim);background:none;border:1px dashed var(--line)}
 #list .none{color:var(--dim);font-size:13px;padding:12px 8px}
 #settled{flex:none;display:flex;flex-direction:column;min-height:0;max-height:50%;border-top:1px solid var(--line);padding:0 6px}
@@ -87,6 +89,7 @@ function rowHtml(c){
   const cls = 'conv' + (c.thread_id === S.tid ? ' on' : '') + (c.dim ? ' dim' : '') + (SIDE.menu === c.thread_id ? ' menu' : '');
   return `<a class="${cls}" href="#${esc(c.thread_id)}" data-t="${esc(c.thread_id)}"><span class="sdot ${dot}" title="${esc(tip)}"></span>
      <div class="body"><div class="t">${esc(c.title)}</div><div class="m">${esc(m)}</div></div>
+     <button class="act done" data-do="${c.settled ? 'unsettle' : 'settle'}" title="${c.settled ? 'Unsettle (e)' : 'Settle (e)'}" tabindex="-1">${c.settled ? '↺' : '✓'}</button>
      <button class="act" title="Actions (right-click)" tabindex="-1">⋯</button></a>`;
 }
 
@@ -163,14 +166,20 @@ function openMenu(tid, x, y){
 
 const ACT_SAID = {pin: 'Pinned', unpin: 'Unpinned', settle: 'Settled', unsettle: 'Unsettled',
                   snooze: 'Snoozed', unsnooze: 'Unsnoozed', unread: 'Marked unread'};
+// The row answers at once: one that is leaving its shelf folds away and the
+// toast shows before the server has replied, which then redraws the list. A
+// refusal redraws it too, so a row folded in error comes back.
+const ACT_MOVES = {settle: 1, unsettle: 1, snooze: 1, pin: 1, unpin: 1};
 async function act(tid, action, until){
   closeMenu();
   if (!tid || !SIDE.rows[tid]) return;
-  const d = await api('/api/desk/mark', {thread_id: tid, action, until: until ? until / 1000 : undefined});
-  if (!d.ok) { toast(d.error || 'That did not work'); return; }
+  if (ACT_MOVES[action]) document.querySelector('.conv[data-t="' + CSS.escape(tid) + '"]')?.classList.add('gone');
+  toast((ACT_SAID[action] || 'Done') + (action === 'snooze' ? ' until ' + shortWhen(until / 1000) : ''));
+  const d = await api('/api/desk/mark', {thread_id: tid, action, until: until ? until / 1000 : undefined}).catch(() => ({}));
+  if (!d.ok) { toast(d.error || 'That did not work'); loadList(); return; }
   SIDE.undo = {tid, state: d.before};
   if (action === 'unread') SIDE.hold = tid;
-  toast((ACT_SAID[action] || 'Done') + (action === 'snooze' ? ' until ' + shortWhen(until / 1000) : ''), true);
+  if ($('#toast') && !$('#toast button')) { const u = document.createElement('button'); u.textContent = 'Undo'; u.onclick = undo; $('#toast').appendChild(u); }
   loadList();
 }
 async function undo(){
@@ -256,6 +265,8 @@ document.addEventListener('click', e => { if (!e.target.closest('#rowmenu')) clo
 document.getElementById('side').addEventListener('click', e => {
   const more = e.target.closest('.more');
   if (more) { const k = more.dataset.shelf; SIDE[k] += SIDE_STEP[k]; loadList(); return; }
+  const done = e.target.closest('.act.done');
+  if (done) { e.preventDefault(); e.stopPropagation(); act(done.closest('.conv').dataset.t, done.dataset.do); return; }
   const btn = e.target.closest('.act');
   if (btn) {
     e.preventDefault(); e.stopPropagation();
