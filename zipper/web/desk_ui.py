@@ -44,6 +44,11 @@ body:not(.c) #chats,body:not(.f) #files{display:none}
 .msg{margin:14px 0}
 .msg.user{background:var(--me);border-radius:10px;padding:8px 12px;white-space:pre-wrap;word-wrap:break-word}
 .msg.user.pending{opacity:.55}
+#think{display:flex;gap:5px;padding:6px 2px;margin:10px 0}
+#think i{width:7px;height:7px;border-radius:50%;background:var(--dim);animation:think 1.2s ease-in-out infinite}
+#think i:nth-child(2){animation-delay:.15s}
+#think i:nth-child(3){animation-delay:.3s}
+@keyframes think{0%,80%,100%{opacity:.2;transform:translateY(0)}40%{opacity:1;transform:translateY(-3px)}}
 .msg.user.wake{background:none;border:1px dashed var(--line);color:var(--dim);font-size:13px}
 .msg.user img.att{display:block;max-width:min(100%,420px);max-height:320px;border-radius:6px;margin:6px 0;cursor:zoom-in}
 .msg.assistant{word-wrap:break-word}
@@ -165,7 +170,26 @@ function md(src, opt){
 
 JS = r"""
 const $ = s => document.querySelector(s);
-const S = {stream: null, sendErr: '', tid: '', offset: -1, tools: {}, pending: [], running: false, busy: false, atts: []};
+const S = {stream: null, sendErr: '', tid: '', offset: -1, tools: {}, pending: [], running: false, busy: false, atts: [], waiting: 0};
+
+// Busy: a turn is running, or he sent a message whose turn has not been seen
+// yet. The second is what makes Enter answer at once -- the server needs a few
+// seconds to start `claude -p`, and until then `running` is still false. It
+// ends when the turn is seen running, or its echo has landed (the pending bubble
+// is gone) with no turn running -- one that started and ended between polls --
+// or on an error, or after WAIT_MAX with none of those.
+const WAIT_MAX = 30000;
+function busy(running){
+  if (running || S.sendErr) S.waiting = 0;
+  if (S.waiting && Date.now() - S.waiting > WAIT_MAX) S.waiting = 0;
+  const on = !!(running || S.waiting);
+  $('#top .state').textContent = on ? 'working…' : '';
+  $('#stop').style.display = running ? '' : 'none';
+  let t = $('#think');
+  if (!on) { t?.remove(); return; }
+  if (!t) { t = document.createElement('div'); t.id = 'think'; t.title = 'Working'; t.innerHTML = '<i></i><i></i><i></i>'; }
+  $('#log .inner').appendChild(t);         // always last, below anything new
+}
 const ATTACH = 'attached file saved here: ';
 
 async function api(path, body){
@@ -201,8 +225,8 @@ async function poll(){
     if (stick && (d.items.length || S.pending.length)) $('#log').scrollTop = 1e9;
     if (S.running && !d.running) seenNow();      // a reply landed while he watched
     S.running = d.running;
-    $('#top .state').textContent = d.running ? 'working…' : '';
-    $('#stop').style.display = d.running ? '' : 'none';
+    if (d.error || (S.waitEl && !S.waitEl.isConnected && !d.running)) S.waiting = 0;
+    busy(d.running);
     $('#err').textContent = S.sendErr || (d.error ? 'Not delivered: ' + d.error : '');
   } catch (e) {} finally { S.busy = false; }
 }
@@ -258,7 +282,7 @@ function loadDraft(tid){
 
 function openConv(tid){
   if (S.draftFor !== (tid || '')) loadDraft(tid);
-  S.tid = tid; S.sendErr = ''; S.offset = -1; S.start = null; S.tools = {}; S.pending = []; REVIEWS.length = 0;
+  S.tid = tid; S.sendErr = ''; S.offset = -1; S.start = null; S.tools = {}; S.pending = []; S.waiting = 0; S.waitEl = null; REVIEWS.length = 0;
   if (S.stream) S.stream.group = null;
   document.body.classList.remove('lists');
   $('#log .inner').innerHTML = tid ? '' : '<div class="empty">A new conversation opens its Discord thread silently when you send.<div id="stats"></div></div>';
@@ -313,9 +337,12 @@ async function send(){
   if (S.draftFor === from) { box.value = ''; grow(); }
   try { localStorage.removeItem(draftKey(from)); } catch (e) {}
   const el = document.createElement('div'); el.className = 'msg user pending'; userBody(el, text);
+  const stopping = /^stop$/i.test(text);
   if (S.tid === from) {
     $('#log .inner').querySelector('.empty')?.remove();
-    $('#log .inner').appendChild(el); $('#log').scrollTop = 1e9;
+    $('#log .inner').appendChild(el);
+    if (!stopping) { S.sendErr = ''; S.waiting = Date.now(); S.waitEl = el; busy(S.running); }
+    $('#log').scrollTop = 1e9;
   }
   // `from`, not S.tid: he may have switched threads while the uploads finished.
   const d = await api('/api/desk/send', {thread_id: from, text});
@@ -326,16 +353,17 @@ async function send(){
     else { try { localStorage.setItem(draftKey(from), typed); } catch (e) {} }
     if (S.draftFor === from) atts.forEach(a => { $('#atts').appendChild(a.chip); S.atts.push(a); });
     S.sendErr = $('#err').textContent = d.error || 'not sent';
+    if (S.tid === from) busy(S.running);
     return;
   }
   S.sendErr = '';
-  if (d.note) { el.remove(); S.sendErr = $('#err').textContent = d.note; return; }
+  if (d.note) { el.remove(); S.sendErr = $('#err').textContent = d.note; if (S.tid === from) busy(S.running); return; }
   if (/^stop$/i.test(text)) { el.remove(); }
   if (from || S.tid !== from) { if (S.tid === from) S.pending.push({text, el}); return; }
   // The new conversation has a thread now, and what he types next is its draft.
   try { localStorage.removeItem(draftKey('')); } catch (e) {}
   S.draftFor = d.thread_id; saveDraft();
-  S.tid = d.thread_id; S.offset = -1; history.replaceState(null, '', '#' + d.thread_id); S.pending = [{text, el}]; loadList();
+  S.tid = d.thread_id; S.offset = -1; history.replaceState(null, '', '#' + d.thread_id); S.pending = [{text, el}]; S.waiting = Date.now(); loadList();
 }
 
 function grow(){ const b = $('#box'); b.style.height = 'auto'; b.style.height = Math.min(b.scrollHeight, innerHeight * .4) + 'px'; }
