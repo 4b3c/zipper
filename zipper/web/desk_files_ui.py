@@ -1,7 +1,7 @@
 """The desk's files half and the toggles that show either half or both.
 
-Served by `files.py`. Chats and Files are independent toggles: both on splits the
-page in two (chats left, files right), one on takes the width, none shows nothing.
+Served by `files.py`. Chats, Files and Graph are independent toggles: each one on
+takes a share of the width, left to right in that order, and none shows nothing.
 Files sit beside the conversation rather than over it, because the reason to open
 a file is usually to talk about it. The tree expands in place, so siblings and
 parents stay in view. This script runs after the chat script and uses its `$`,
@@ -41,15 +41,17 @@ FILES_CSS = r"""
 """
 
 FILES_JS = r"""
-// Which halves show: 'c' chats, 'f' files, both, or neither. Narrow screens show one.
+// Which panes show: 'c' chats, 'f' files, 'g' graph, any mix. Narrow screens show one.
 const NARROW = matchMedia('(max-width:760px)');
+const PANES = ['c', 'f', 'g'];
 function showPane(k, on){
   if (on === undefined) on = !document.body.classList.contains(k);
-  if (on && NARROW.matches) ['c', 'f'].forEach(x => document.body.classList.remove(x));
+  if (on && NARROW.matches) PANES.forEach(x => document.body.classList.remove(x));
   document.body.classList.toggle(k, on);
   document.querySelectorAll('.toggles button').forEach(b => b.classList.toggle('on', document.body.classList.contains(b.dataset.pane)));
-  localStorage.setItem('desk.panes', ['c', 'f'].filter(x => document.body.classList.contains(x)).join(''));
+  localStorage.setItem('desk.panes', PANES.filter(x => document.body.classList.contains(x)).join(''));
   if (k === 'f' && on) { if (!F.open && lastOpen()) openFile(...lastOpen(), true); else loadTree(); }
+  if (k === 'g' && on) graphShow();
 }
 function lastOpen(){ try { return JSON.parse(localStorage.getItem('desk.open') || 'null'); } catch (e) { return null; } }
 document.querySelectorAll('.toggles button').forEach(b => b.onclick = () => showPane(b.dataset.pane));
@@ -200,7 +202,7 @@ document.addEventListener('click', async e => {
 {
   const panes = localStorage.getItem('desk.panes') ?? (localStorage.getItem('desk.tab') === 'files' ? 'f' : 'c');
   document.body.classList.remove('c');
-  [...panes].filter(k => k === 'c' || k === 'f').forEach(k => showPane(k, true));
+  [...panes].filter(k => PANES.includes(k)).forEach(k => showPane(k, true));
   if (!panes) showPane('c', false);
 }
 """

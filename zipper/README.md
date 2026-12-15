@@ -361,6 +361,15 @@ tmux pane is involved, so the pane/thread coupling in HISTORY.md (2026-09-17) st
   with `nosniff` and a sandbox CSP, and only images, PDF and media keep their type, so an
   HTML or SVG file can't run script on the dashboard's origin. `.pem`, `.key`, `.env` and
   the like are listed, never served. A path in `code` in the chat opens in the viewer.
+- **Graph** (`zipper/web/graph.py`, `/api/desk/graph`; UI in `desk_graph_ui.py`): Obsidian's
+  graph view without Obsidian. Every note is a node and every link an edge, resolved as
+  Obsidian resolves them (`[[Name]]` by file name anywhere, shortest path first; `#heading`,
+  `|alias` dropped; relative `.md` links too; nothing inside code). Tags, linked attachments
+  and unresolved links are their own node kinds, each a toggle. `Inbox/` and generated views
+  are left out. The graph is rebuilt in memory only when a file's mtime changes, and the
+  page polls with its `sig` every 20 s. The layout runs in the page (springs, Barnes-Hut
+  repulsion, a centre pull, cooling to a stop); a click opens the note in Files, **Local**
+  shows the open file's neighbourhood. Settings live in the browser's localStorage.
 - **The sidebar** (`desk_list.py`, UI in `desk_side_ui.py`) puts every thread on one of five
   shelves, top to bottom. **Pinned**, in pin order. **Working**: a turn is running (or ended
   under 2 s ago), newest message first. **Active**: everything else, by when it last came

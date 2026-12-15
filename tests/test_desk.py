@@ -203,6 +203,40 @@ class Files(unittest.TestCase):
         self.assertIsNone(self.f.where('/etc/passwd'))
 
 
+class Graph(unittest.TestCase):
+    """zipper/web/graph.py: links resolve as Obsidian resolves them."""
+
+    def test_links_tags_and_what_is_left_out(self):
+        from zipper.web import graph
+        base = tempfile.mkdtemp(dir=TMP)
+        notes = {
+            'Projects/Pantry/Pantry.md': '---\ntags: [project]\n---\nSee [[Revenue|money]] and [[Home#Top]].\n',
+            'Projects/Revenue.md': 'Back to [Pantry](Pantry/Pantry.md). #money\n',
+            'Home.md': '- [[Pantry]]\n- [[Not Written Yet]]\n![[chart.png]]\n',
+            'Lonely.md': '```\n[[Pantry]] in a fence\n```\nand `[[Home]]` inline, #C0BUQ44LAUT-1795476227\n',
+            'Meta/Status.md': '---\nview_kind: generated\n---\n[[Pantry]]\n',
+            'Inbox/raw.md': '[[Pantry]]\n',
+            'chart.png': 'png',
+        }
+        for rel, text in notes.items():
+            os.makedirs(os.path.dirname(os.path.join(base, rel)), exist_ok=True)
+            with open(os.path.join(base, rel), 'w') as fh:
+                fh.write(text)
+        os.symlink('/etc/hostname', os.path.join(base, 'outside.md'))
+        g = graph.build(base)
+        links = {(l['s'], l['t']) for l in g['links']}
+        P, R = 'Projects/Pantry/Pantry.md', 'Projects/Revenue.md'
+        self.assertEqual(links, {
+            (P, R), (P, 'Home.md'), (P, 'tag:project'),
+            (R, P), (R, 'tag:money'),
+            ('Home.md', P), ('Home.md', 'ghost:Not Written Yet'), ('Home.md', 'chart.png')})
+        kinds = {n['id']: n['kind'] for n in g['nodes']}
+        self.assertEqual(kinds['Lonely.md'], 'note')            # an orphan is still a node
+        self.assertEqual(kinds['chart.png'], 'file')
+        for gone in ('Meta/Status.md', 'Inbox/raw.md', 'outside.md'):
+            self.assertNotIn(gone, kinds)
+
+
 class Attachments(unittest.TestCase):
     def test_upload_and_mirror(self):
         p = desk.upload('../shot one.png', b'PNG')
