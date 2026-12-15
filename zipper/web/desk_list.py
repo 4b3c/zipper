@@ -5,8 +5,14 @@
     active    the rest, by when each last came back: his last message (either
               door), the last turn's end, or the titler marking it needs-you,
               whichever is latest
-    snoozed   a manual snooze, or a pending `zipper later` wakeup; by wake time
+    snoozed   a manual snooze, or a pending timed `zipper later` wakeup; by wake time
     settled   his mark-done, or a quiet scheduled turn (`zipper/titler.py`); newest first
+
+Work still going after the turn ended keeps a thread on Active, over settled and
+over a `later` wakeup, with its own dot and a line saying what (`background`):
+a code review the thread asked for, a `zipper later --after` watching a command,
+or a subagent still writing its transcript. Only his own timed snooze and his
+pins outrank it. Each is read from the record that owns it, never copied.
 
 Shelves are derived on every read from three records, none copied: the
 registry (`conversations.listing`), the turn lock (`convhead.turn_running`), and
@@ -17,12 +23,13 @@ and the row is back on Active with the unseen dot.
 Nothing settles a thread by age. Active and Settled are paged rather than cut,
 so an old conversation is one "Show more" away, never gone.
 """
-import datetime, time
+import datetime, json, os, time
 
 from .base import conversations
-from .. import convhead, deskmarks
+from .. import convcore, convhead, deskmarks
 
 GRACE = 2.0          # seconds a finished turn stays on Working, so a row does not flicker
+AGENT_QUIET = 120    # a subagent transcript untouched this long is not running
 ACTIVE_PAGE = 40
 SETTLED_PAGE = 10
 SHELVES = (('pinned', 'Pinned'), ('working', 'Working'), ('active', 'Active'),
@@ -52,8 +59,52 @@ def wakeups():
     return out
 
 
+def reviews(now=None):
+    """{thread: 'reviewing PR #n'} for code reviews still in flight, from the
+    reviewer's own job files (`zipper/review.py`). A job past STALE_AFTER is a
+    reviewer a restart killed, as `review.submit` also believes."""
+    from .. import review
+    now = now or time.time()
+    out = {}
+    try:
+        names = os.listdir(review.DIR)
+    except OSError:
+        return out
+    for f in names:
+        if not f.endswith('.json'):
+            continue
+        try:
+            with open(os.path.join(review.DIR, f), encoding='utf-8') as fh:
+                j = json.load(fh)
+        except (OSError, ValueError):
+            continue
+        if (j.get('thread') and j.get('state') in ('queued', 'reviewing', 'merging')
+                and now - _num(j.get('submitted')) < review.STALE_AFTER):
+            out[str(j['thread'])] = 'reviewing PR #%s' % j.get('pr', '?')
+    return out
+
+
+def agent_running(session_path, now):
+    """A subagent of this session wrote its transcript in the last AGENT_QUIET
+    seconds. Claude Code keeps them in `<session>/subagents/` (`desk_agents.py`)."""
+    d = os.path.join(session_path[:-len('.jsonl')], 'subagents')
+    try:
+        names = os.listdir(d)
+    except OSError:
+        return False
+    for f in names:
+        if f.endswith('.jsonl'):
+            try:
+                if now - os.stat(os.path.join(d, f)).st_mtime < AGENT_QUIET:
+                    return True
+            except OSError:
+                continue
+    return False
+
+
 def place(row, rec, job, running, now):
-    """One conversation's shelf, dots and sort key. Pure: everything is passed in."""
+    """One conversation's shelf, dots and sort key. Pure: everything is passed in.
+    `row['background']` is what is still running for it after the turn, or ''."""
     tid = row['thread_id']
     turn_end = _num(rec.get('turn_end'))
     snooze = _num(rec.get('snoozed_until'))
@@ -71,16 +122,20 @@ def place(row, rec, job, running, now):
            'snoozed': snooze > now, 'working': bool(running),
            'needs': bool(rec.get('needs')),
            'failed': (rec.get('failed') or row.get('error') or '') if not running else '',
-           'unseen': unseen and not running, 'wake': None, 'note': '', 'after': ''}
+           'unseen': unseen and not running, 'wake': None, 'note': '', 'after': '',
+           'background': row.get('background') or ''}
+    bg = out['background'] and not running
     if rec.get('pinned_at'):
         shelf, key = 'pinned', _num(rec['pinned_at'])
     elif working:
         shelf, key = 'working', -max(_num(rec.get('sent_at')), _num(row.get('last')))
-    elif rec.get('settled_at'):
-        shelf, key = 'settled', -_num(rec['settled_at'])
     elif snooze > now:
         shelf, key = 'snoozed', snooze
         out['wake'] = snooze
+    elif bg:
+        shelf, key = 'active', -came
+    elif rec.get('settled_at'):
+        shelf, key = 'settled', -_num(rec['settled_at'])
     elif job:
         shelf, key = 'snoozed', job['due'] if job['due'] is not None else float('inf')
         out.update(wake=job['due'], note=job['note'][:200], after=job['after'][:120])
@@ -89,7 +144,7 @@ def place(row, rec, job, running, now):
     out['shelf'] = shelf
     out['at'] = {'settled': _num(rec.get('settled_at'))}.get(shelf, came)
     # Read with nothing new: dimmed a little. Never a thread that wants him.
-    out['dim'] = not (out['working'] or out['needs'] or out['failed'] or out['unseen'])
+    out['dim'] = not (out['working'] or out['needs'] or out['failed'] or out['unseen'] or bg)
     return out, key
 
 
@@ -126,21 +181,34 @@ def rows(active=ACTIVE_PAGE, settled=SETTLED_PAGE, current=''):
 
 
 def _rows(active, settled, current):
+    now = time.time()
+    try:
+        jobs = wakeups()
+    except Exception:
+        jobs = {}
+    try:
+        under_review = reviews(now)
+    except Exception:
+        under_review = {}
+    reg, proj = conversations.load(), convcore._project_dir()
     base = []
     for r in conversations.listing():
         tid = str(r['thread_id'])
         if tid.startswith('local-'):
             continue
+        sess = os.path.join(proj, ((reg.get(tid) or {}).get('session_id')
+                                   or convcore.session_id(tid)) + '.jsonl')
+        job = jobs.get(tid)
+        bg = (under_review.get(tid)
+              or ('watching `%s`' % job['after'][:80] if job and job.get('after') and job.get('due') is None else '')
+              or ('agent running' if agent_running(sess, now) else ''))
         base.append({'thread_id': tid,
                      'title': conversations.title(tid) or r.get('title') or 'conversation',
                      'desk': bool(r.get('desk')), 'last': r.get('last_active_ts') or 0,
-                     'tokens': r.get('context_tokens') or 0, 'error': r.get('desk_error') or ''})
+                     'tokens': r.get('context_tokens') or 0, 'error': r.get('desk_error') or '',
+                     'background': bg})
     marks = deskmarks.every()
-    try:
-        jobs = wakeups()
-    except Exception:
-        jobs = {}
-    shelves = arrange(base, marks, jobs, convhead.turn_running, time.time(), active, settled)
+    shelves = arrange(base, marks, jobs, convhead.turn_running, now, active, settled)
     cur = None
     if current:
         cur = next((r for s in shelves for r in s['rows'] if r['thread_id'] == current), None)
