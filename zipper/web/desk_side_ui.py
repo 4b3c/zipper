@@ -26,6 +26,7 @@ SIDE_CSS = r"""
 .sdot.unseen{background:var(--ok)}
 .sdot.needs{background:var(--amber)}
 .sdot.failed{background:var(--bad)}
+.sdot.bg{box-shadow:inset 0 0 0 1.5px var(--dim);animation:pulse 2.4s ease-in-out infinite}
 @keyframes pulse{0%,100%{opacity:.2}50%{opacity:1}}
 .conv .act{visibility:hidden;border:0;background:none;padding:0 3px;color:var(--dim);font-size:16px;line-height:20px}
 .conv:hover .act,.conv.menu .act{visibility:visible}
@@ -80,11 +81,13 @@ function shortWhen(ts){
 }
 
 function rowHtml(c){
-  const dot = c.needs ? 'needs' : c.failed ? 'failed' : c.working ? 'working' : c.unseen ? 'unseen' : '';
-  const tip = {needs: 'Needs you', failed: 'Last turn failed: ' + c.failed, working: 'Working', unseen: 'New since you looked'}[dot] || '';
+  const bg = !c.working && c.background;
+  const dot = c.needs ? 'needs' : c.failed ? 'failed' : c.working ? 'working' : c.unseen ? 'unseen' : bg ? 'bg' : '';
+  const tip = {needs: 'Needs you', failed: 'Last turn failed: ' + c.failed, working: 'Working', unseen: 'New since you looked', bg: 'Still going: ' + c.background}[dot] || '';
   let m;
   if (c.shelf === 'snoozed') m = (c.wake ? (c.note || c.after ? 'wakeup ' : 'wakes ') + shortWhen(c.wake) : 'wakeup after a command') + (c.note ? ' · ' + c.note : '');
   else if (c.shelf === 'settled') m = 'settled ' + ago(SIDE.now - c.at);
+  else if (bg) m = c.background + (c.desk ? ' · desk' : '');
   else m = (c.working ? 'working' : c.failed ? 'failed · ' + ago(SIDE.now - c.at) : ago(SIDE.now - c.at)) + (c.desk ? ' · desk' : '') + (c.tokens ? ' · ' + Math.round(c.tokens / 1000) + 'k' : '');
   const cls = 'conv' + (c.thread_id === S.tid ? ' on' : '') + (c.dim ? ' dim' : '') + (SIDE.menu === c.thread_id ? ' menu' : '');
   return `<a class="${cls}" href="#${esc(c.thread_id)}" data-t="${esc(c.thread_id)}"><span class="sdot ${dot}" title="${esc(tip)}"></span>
