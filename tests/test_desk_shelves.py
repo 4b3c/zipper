@@ -68,6 +68,21 @@ class Shelves(unittest.TestCase):
         self.assertEqual(got['snoozed'], ['z2', 'z1'])
         self.assertEqual(got['active'], ['a2', 'a1'])
 
+    def test_background_work_keeps_a_thread_on_active(self):
+        # A review or a watched command outranks settled and a `later` job; his
+        # own timed snooze, a pin and a running turn outrank it.
+        def bg(t):
+            return dict(row(t, NOW - 100), background='reviewing PR #1')
+        marks = {'s': {'settled_at': NOW - 10}, 'z': {'snoozed_until': NOW + 600},
+                 'p': {'pinned_at': NOW - 5}, 'w': {}, 'j': {}}
+        jobs = {'j': {'due': None, 'note': '', 'after': 'sleep 99'}}
+        got, out = shelves([bg(t) for t in 'szpwj'], marks, jobs, running={'w'})
+        self.assertEqual(sorted(got['active']), ['j', 's'])
+        self.assertEqual((got['snoozed'], got['pinned'], got['working']), (['z'], ['p'], ['w']))
+        a = {r['thread_id']: r for r in out[2]['rows']}
+        self.assertEqual(a['s']['background'], 'reviewing PR #1')
+        self.assertFalse(a['s']['dim'])
+
     def test_threads_without_marks_sort_by_the_registry(self):
         got, _ = shelves([row('old', NOW - 9000), row('new', NOW - 60)], {})
         self.assertEqual(got['active'], ['new', 'old'])
