@@ -314,8 +314,36 @@ def _fail(tid, err):
     publish('status', 'desk        thread %s failed: %s' % (tid, err))
 
 
+_HANDOFF = {}                 # thread -> lock: one desk handoff at a time per thread
+_HANDOFF_LOCK = threading.Lock()
+
+
+def _handoff(tid, text, body, mirror):
+    """Everything after the request returns: the Discord mirror, its typing and
+    status, then delivery. Off the request so the page hears back at once; the
+    three Discord calls cost most of a second before the turn could even start.
+
+    Per-thread lock, held to the echo: two messages sent quickly reach Discord
+    and the conversation in the order he typed them, which the request thread
+    used to guarantee by doing this inline.
+    """
+    with _HANDOFF_LOCK:
+        lock = _HANDOFF.setdefault(tid, threading.Lock())
+    with lock:
+        if mirror:
+            try:
+                _mirror(tid, text)
+            except Exception as e:
+                # The mirror is for the phone; the desk still has the message, so a
+                # Discord hiccup must not cost the turn. Said on the page instead.
+                publish('status', 'desk        mirror to %s failed: %s' % (tid, e))
+        chat.discord_typing(True, tid)
+        chat.discord_status(True, tid, silent=True)
+        _deliver(tid, body)
+
+
 def _deliver(tid, text):
-    """Hand a desk message to the conversation, in the background.
+    """Hand a desk message to the conversation.
 
     `conversations.deliver` returns on the echo, but a turn already running makes
     it wait for the lock first, which can be many minutes. The page polls the
@@ -460,13 +488,16 @@ def send(tid, text):
     """A message typed at the desk. No `tid` opens a new conversation.
 
     Order matters: the mirror goes to Discord *before* delivery, so the thread
-    reads in the order things were said even when the reply is fast.
+    reads in the order things were said even when the reply is fast. Both happen
+    after this returns (`_handoff`); only opening a new thread waits, because the
+    page needs its id.
     """
     text = (text or '').strip()
     if not text:
         return {'ok': False, 'error': 'empty message'}
     if not chat.discord_on():
         return {'ok': False, 'error': 'the discord scoop is off; the desk mirrors into Discord'}
+    mirror = bool(tid)              # a new thread's opening post is its mirror
     if not tid:
         words, paths = _split_attachments(text)
         title = ' '.join(words.split())[:60] or 'desk conversation'
@@ -490,18 +521,10 @@ def send(tid, text):
             return {'ok': False, 'error': 'no such conversation'}
         if stopturn.is_stop(text):
             return dict(stop(tid), thread_id=tid)
-        try:
-            _mirror(tid, text)
-        except Exception as e:
-            # The mirror is for the phone; the desk still has the message, so a
-            # Discord hiccup must not cost the turn. Said on the page instead.
-            publish('status', 'desk        mirror to %s failed: %s' % (tid, e))
     conversations.touch(tid, desk_error='')
     body = stopturn.take_note(tid) + text
-    chat.discord_typing(True, tid)
-    chat.discord_status(True, tid, silent=True)
     deskstate.mark(tid, True)       # he just typed: he is here
-    threading.Thread(target=_deliver, args=(tid, body), daemon=True).start()
+    threading.Thread(target=_handoff, args=(tid, text, body, mirror), daemon=True).start()
     return {'ok': True, 'thread_id': tid}
 
 
