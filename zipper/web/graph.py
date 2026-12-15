@@ -118,13 +118,17 @@ def build(base=None):
                           'folder': path.split('/')[0] if '/' in path else ''}
         return nid
 
+    texts = {}
     for p in notes:
         try:
             with open(os.path.join(base, p), encoding='utf-8', errors='replace') as fh:
-                text = fh.read(2_000_000)
+                texts[p] = fh.read(2_000_000)
         except OSError:
-            continue
-        if _generated(text):
+            pass
+    # Generated views are neither sources nor targets: a link to Status is not a link to a note he wrote.
+    generated = {p for p, t in texts.items() if _generated(t)}
+    for p, text in texts.items():
+        if p in generated:
             continue
         src = node(p, 'note', p)
         pairs, body = core.parse_fm(text)
@@ -147,6 +151,8 @@ def build(base=None):
             if r:
                 targets.append(r)
         for t in targets:
+            if t in generated:
+                continue
             if t.startswith('ghost:'):
                 node(t, 'ghost')
             elif t.endswith('.md'):

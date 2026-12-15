@@ -212,7 +212,7 @@ class Graph(unittest.TestCase):
         notes = {
             'Projects/Pantry/Pantry.md': '---\ntags: [project]\n---\nSee [[Revenue|money]] and [[Home#Top]].\n',
             'Projects/Revenue.md': 'Back to [Pantry](Pantry/Pantry.md). #money\n',
-            'Home.md': '- [[Pantry]]\n- [[Not Written Yet]]\n![[chart.png]]\n',
+            'Home.md': '- [[Pantry]]\n- [[Not Written Yet]]\n![[chart.png]]\n[[Meta/Status]]\n',
             'Lonely.md': '```\n[[Pantry]] in a fence\n```\nand `[[Home]]` inline, #C0BUQ44LAUT-1795476227\n',
             'Meta/Status.md': '---\nview_kind: generated\n---\n[[Pantry]]\n',
             'Inbox/raw.md': '[[Pantry]]\n',
