@@ -74,6 +74,11 @@ code.path{cursor:pointer;text-decoration:underline dotted var(--dim)}
 #err{color:var(--warn);font-size:13px;padding:0 18px}
 #compose{border-top:1px solid var(--line);padding:10px 18px 14px}
 #compose .inner{max-width:860px;margin:0 auto}
+#topics{display:flex;gap:6px;flex-wrap:wrap;align-items:center;font-size:13px;color:var(--dim);margin-bottom:8px}
+#topics:empty{display:none}
+#topics button{font:inherit;color:var(--dim);background:none;border:1px solid var(--line);border-radius:999px;padding:2px 10px;cursor:pointer}
+#topics button:hover{color:var(--fg)}
+#topics button.on{color:var(--fg);background:var(--line);border-color:var(--dim)}
 #atts{display:flex;gap:8px;flex-wrap:wrap}
 #atts:not(:empty){margin-bottom:8px}
 .chip{position:relative}
@@ -171,7 +176,7 @@ function md(src, opt){
 
 JS = r"""
 const $ = s => document.querySelector(s);
-const S = {stream: null, sendErr: '', tid: '', offset: -1, tools: {}, pending: [], running: false, busy: false, atts: [], waiting: 0};
+const S = {stream: null, sendErr: '', tid: '', offset: -1, tools: {}, pending: [], running: false, busy: false, atts: [], waiting: 0, topic: ''};
 
 // Busy: a turn is running, or he sent a message whose turn has not been seen
 // yet. The second is what makes Enter answer at once -- the server needs a few
@@ -288,6 +293,7 @@ function openConv(tid){
   document.body.classList.remove('lists');
   $('#log .inner').innerHTML = tid ? '' : '<div class="empty">A new conversation opens its Discord thread silently when you send.<div id="stats"></div></div>';
   if (!tid) stats();
+  topicPicker();
   $('#err').textContent = ''; $('#stop').style.display = 'none'; $('#top .state').textContent = '';
   SIDE.hold = ''; closeMenu();
   loadList(); poll(); beat();
@@ -302,6 +308,25 @@ async function stats(){
   try { const d = await (await fetch('/api/desk/stats')).json(); if ($('#stats') === el) el.innerHTML = d.html || ''; } catch (e) {}
 }
 setInterval(() => { if (document.visibilityState === 'visible' && !S.tid) stats(); }, 30000);
+
+// ---- topic: a new conversation can open in a topic's channel, with its context
+// (desk.py `send`). Only offered before the first message; after that the
+// conversation is what it is.
+async function topicPicker(){
+  const el = $('#topics'); el.innerHTML = '';
+  if (S.tid) return;
+  let names = [];
+  try { names = (await (await fetch('/api/desk/topics')).json()).topics || []; } catch (e) {}
+  if (S.tid || !names.length) return;
+  if (!names.includes(S.topic)) S.topic = '';
+  el.innerHTML = '<span>Topic</span>' + ['', ...names].map(n =>
+    '<button data-t="' + esc(n) + '"' + (n === S.topic ? ' class="on"' : '') + '>' + (n ? esc(n) : 'none') + '</button>').join('');
+}
+$('#topics').addEventListener('click', e => {
+  const b = e.target.closest('button'); if (!b) return;
+  S.topic = b.dataset.t; $('#topics').querySelectorAll('button').forEach(x => x.classList.toggle('on', x === b));
+  $('#box').focus();
+});
 
 // ---- attachments: paste or drop, saved on the box, sent as Discord's are
 async function attach(file){
@@ -346,7 +371,7 @@ async function send(){
     $('#log').scrollTop = 1e9;
   }
   // `from`, not S.tid: he may have switched threads while the uploads finished.
-  const d = await api('/api/desk/send', {thread_id: from, text});
+  const d = await api('/api/desk/send', {thread_id: from, text, topic: from ? '' : S.topic});
   if (!d.ok) {
     el.remove();
     // Unsent goes back to its own thread's draft, wherever he is now.
@@ -366,6 +391,7 @@ async function send(){
   // The new conversation has a thread now, and what he types next is its draft.
   try { localStorage.removeItem(draftKey('')); } catch (e) {}
   S.draftFor = d.thread_id; saveDraft();
+  S.topic = ''; $('#topics').innerHTML = '';
   S.tid = d.thread_id; S.offset = -1; history.replaceState(null, '', '#' + d.thread_id); S.pending = [{text, el}]; S.waiting = Date.now(); loadList();
 }
 
@@ -410,7 +436,7 @@ def page():
             '<span class="title"></span><span class="state"></span>'
             '<button id="stop" style="display:none">Stop</button></div>'
             '<div id="log"><div class="inner"></div></div><div id="err"></div>'
-            '<div id="compose"><div class="inner"><div id="atts"></div>'
+            '<div id="compose"><div class="inner"><div id="topics"></div><div id="atts"></div>'
             '<textarea id="box" rows="1" placeholder="Message Zipper (paste or drop images)"></textarea>'
             '</div></div></main></section>'
             '<section id="files" class="pane">'

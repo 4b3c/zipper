@@ -320,6 +320,9 @@ tmux pane is involved, so the pane/thread coupling in HISTORY.md (2026-09-17) st
   heartbeat has stopped: tab closed, laptop shut. Any
   prompt from Discord means the phone is in hand, so it notifies as always.
 - `stop` typed at the desk stops the turn like a thread's `stop`, with silent notices.
+- **A topic** can be picked for a new conversation (`/api/desk/topics`, pills over the box).
+  It opens as if typed in that topic's channel: the thread goes there, the first prompt is
+  `topics.conversation(...)` and the row carries `topic`, the same three things `/discord` does.
 - **Prompts he didn't type** (`desk_origin.py`): a scheduled pass, a topic run or check, a
   peer zipper's report, a `zipper later` wakeup, a review verdict and the note before his
   message after he stops a turn are each a collapsed block
