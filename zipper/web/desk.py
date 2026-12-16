@@ -27,7 +27,7 @@ import os, re, json, shutil, time, threading
 from .base import *
 from .base import chat, conversations
 from .feed import publish
-from .. import convcore, convhead, deskmarks, deskstate, stopturn
+from .. import convcore, convhead, deskmarks, deskstate, settings, stopturn
 from . import files, graph, desk_agents, desk_origin
 
 GLYPH = '\U0001F5A5️'      # what marks a desk message in the thread
@@ -484,8 +484,23 @@ def stop(tid):
     return {'ok': True, 'stopped': pids}
 
 
-def send(tid, text):
+def topics():
+    """The topics a new desk conversation can be opened in, by name.
+
+    Empty when the topics scoop is off: the picker then has nothing to offer.
+    """
+    from .. import scoops
+    if not scoops.is_enabled('topics'):
+        return []
+    return sorted((settings.get('scoops.topics.topics') or {}).keys())
+
+
+def send(tid, text, topic=''):
     """A message typed at the desk. No `tid` opens a new conversation.
+
+    `topic` (new conversations only) opens it as if typed in that topic's own
+    Discord channel: the thread goes there, and the first prompt carries the
+    topic's purpose and context, exactly as `/discord` does for that channel.
 
     Order matters: the mirror goes to Discord *before* delivery, so the thread
     reads in the order things were said even when the reply is fast. Both happen
@@ -498,18 +513,28 @@ def send(tid, text):
     if not chat.discord_on():
         return {'ok': False, 'error': 'the discord scoop is off; the desk mirrors into Discord'}
     mirror = bool(tid)              # a new thread's opening post is its mirror
+    topic = (topic or '').strip() if not tid else ''
+    if topic and topic not in topics():
+        return {'ok': False, 'error': 'no topic %r' % topic}
     if not tid:
         words, paths = _split_attachments(text)
         title = ' '.join(words.split())[:60] or 'desk conversation'
+        thread = {'message': '%s %s' % (GLYPH, words or 'image'), 'name': title, 'silent': True}
+        channel = str((settings.get('scoops.topics.topics') or {}).get(topic, {}).get('channel') or '') if topic else ''
+        if channel:
+            thread['channel_id'] = channel
         try:
-            r = chat._bot('/thread', {'message': '%s %s' % (GLYPH, words or 'image'),
-                                      'name': title, 'silent': True}, timeout=30)
+            r = chat._bot('/thread', thread, timeout=30)
         except Exception as e:
             return {'ok': False, 'error': 'could not open a thread: %s' % e}
         if not r.get('ok'):
             return {'ok': False, 'error': r.get('error') or 'could not open a thread'}
         tid = str(r['thread_id'])
         conversations.touch(tid, title=title, desk=True)
+        if topic:
+            # On the row, so a peer's message for this topic finds the
+            # conversation while it is warm (topics: routed), as `/discord` does.
+            conversations.touch(tid, topic=topic)
         for p in paths:
             try:
                 chat.discord_send('', file_path=p, thread_id=tid, silent=True)
@@ -526,7 +551,11 @@ def send(tid, text):
     # snoozed thread he writes in comes back while the page is still listening.
     # `convcore.deliver` marks it again before the handover, which is harmless.
     convcore.mark_message(tid, 'desk')
-    body = stopturn.take_note(tid) + text
+    body = text
+    if topic:
+        from .. import scoops
+        body = scoops.load('topics').conversation(topic, text)
+    body = stopturn.take_note(tid) + body
     deskstate.mark(tid, True)       # he just typed: he is here
     threading.Thread(target=_handoff, args=(tid, text, body, mirror), daemon=True).start()
     return {'ok': True, 'thread_id': tid}
@@ -546,6 +575,8 @@ def get(handler):
     elif path == '/api/desk/stats':
         from .desk_stats import html
         handler._send(200, json.dumps({'html': html()}), 'application/json')
+    elif path == '/api/desk/topics':
+        handler._send(200, json.dumps({'topics': topics()}), 'application/json')
     elif path == '/api/desk/list':
         def n(k):
             try:
@@ -611,7 +642,7 @@ def post(handler):
     except ValueError:
         body = {}
     if path == '/api/desk/send':
-        res = send(body.get('thread_id') or '', body.get('text') or '')
+        res = send(body.get('thread_id') or '', body.get('text') or '', body.get('topic') or '')
     elif path == '/api/desk/presence':
         if body.get('thread_id'):
             deskstate.mark(body['thread_id'], bool(body.get('here')))

@@ -237,6 +237,40 @@ class Graph(unittest.TestCase):
             self.assertNotIn(gone, kinds)
 
 
+class Topic(unittest.TestCase):
+    """A new desk conversation opened in a topic: its channel, its context."""
+
+    def _send(self, tid, text, topic, enabled=True):
+        conf = {'pantry': {'channel': '555', 'every': 60}}
+        topics = mock.Mock()
+        topics.conversation = lambda name, said: 'CONTEXT OF %s\n%s' % (name, said)
+        from zipper import scoops
+        with mock.patch.object(chat, 'discord_on', return_value=True), \
+             mock.patch.object(chat, '_bot', return_value={'ok': True, 'thread_id': 'tt1'}) as bot, \
+             mock.patch.object(scoops, 'is_enabled', return_value=enabled), \
+             mock.patch.object(scoops, 'load', return_value=topics), \
+             mock.patch.object(desk.settings, 'get',
+                               side_effect=lambda k, d=None: conf if k == 'scoops.topics.topics' else d), \
+             mock.patch.object(desk.threading, 'Thread') as th:
+            res = desk.send(tid, text, topic)
+        return res, bot, th
+
+    def test_new_conversation_opens_in_the_topics_channel_with_context(self):
+        res, bot, th = self._send('', 'what sold today', 'pantry')
+        self.assertTrue(res['ok'], res)
+        self.assertEqual(bot.call_args.args[1].get('channel_id'), '555')
+        _tid, said, body, _mirror = th.call_args.kwargs['args']
+        self.assertEqual(said, 'what sold today')            # the mirror is his words
+        self.assertIn('CONTEXT OF pantry', body)              # the prompt carries the topic
+        self.assertEqual(conversations.load()['tt1'].get('topic'), 'pantry')
+
+    def test_unknown_or_disabled_topic_is_refused(self):
+        self.assertFalse(self._send('', 'hi', 'nope')[0]['ok'])
+        res, bot, _ = self._send('', 'hi', 'pantry', enabled=False)
+        self.assertFalse(res['ok'])
+        bot.assert_not_called()
+
+
 class Attachments(unittest.TestCase):
     def test_upload_and_mirror(self):
         p = desk.upload('../shot one.png', b'PNG')
