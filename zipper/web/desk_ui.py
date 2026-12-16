@@ -320,7 +320,7 @@ async function topicPicker(){
   if (S.tid || !names.length) return;
   if (!names.includes(S.topic)) S.topic = '';
   el.innerHTML = '<span>Topic</span>' + ['', ...names].map(n =>
-    '<button data-t="' + esc(n) + '"' + (n === S.topic ? ' class="on"' : '') + '>' + (n ? esc(n) : 'none') + '</button>').join('');
+    '<button data-t="' + esc(n) + '"' + (n === S.topic ? ' class="on"' : '') + '>' + (n ? esc(n) : 'general') + '</button>').join('');
 }
 $('#topics').addEventListener('click', e => {
   const b = e.target.closest('button'); if (!b) return;
