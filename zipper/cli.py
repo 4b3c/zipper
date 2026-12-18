@@ -106,7 +106,10 @@ def main():
     s.add_argument('--sort', action='store_true', help='file inbox mail by the folder rules')
     s.add_argument('--backlog', action='store_true', help='with --sort: all old mail, holds ignored')
     s.add_argument('--dry-run', action='store_true', help='with --sort: count, move nothing')
-    s.add_argument('--file', metavar='LABEL', help='move message <id> into LABEL, out of the inbox')
+    s.add_argument('--file', metavar='LABEL',
+                   help='move message <id> into LABEL, out of the inbox (refused while unread)')
+    s.add_argument('--inbox', action='store_true',
+                   help='opened mail still in the inbox, with open tasks citing it')
     s.set_defaults(fn=_needs('gmail', _mod('scoops.gmail', 'cmd_gmail')))
 
     s = sub.add_parser('slack', help='recent Slack messages the queue saw, or read one')

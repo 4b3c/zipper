@@ -229,7 +229,11 @@ def cmd_sort(a):
         print('gmail: no folders configured (scoops.gmail.folders in settings.json)')
         return 1
     if getattr(a, 'file', None):
-        sort.file(a.id, a.file)
+        try:
+            sort.file(a.id, a.file)
+        except sort.Unread:
+            print('not filed: %s is unread, and only mail he has opened leaves the inbox' % a.id)
+            return 1
         print('filed %s into %s' % (a.id, a.file))
         return 0
     backlog = getattr(a, 'backlog', False)
@@ -244,7 +248,30 @@ def cmd_sort(a):
     return 0
 
 
+def inbox_lines():
+    """One line per opened inbox message, newest first, with any open task whose
+    pointer names it. Unread mail is his to open first, so it is only counted."""
+    from . import sort
+    from zipper import runqueue
+    blocks = runqueue.open_task_blocks()
+    rows = []
+    for mid in sort.opened_in_inbox():
+        m = shape(_get('messages/' + mid, format='metadata',
+                       metadataHeaders=['From', 'To', 'Subject', 'Date']))
+        tasks = ['%s  (%s)' % (t, p) for t, p, b in blocks
+                 if re.search(r'#%s\b' % re.escape(mid), b)]
+        line = '  %s  %s  "%s"  #%s' % (m['when'].replace('T', ' '), m['from'], m['subject'], mid)
+        rows.append((m['ms'], line + ''.join('\n      open task: %s' % t for t in tasks)))
+    unread = len(sort.search('in:inbox is:unread'))
+    head = ('inbox: %d opened, %d unread (unread stays until he opens it). File each opened one that '
+            'needs nothing more from him; leave the ones that still do.' % (len(rows), unread))
+    return [head] + [l for _, l in sorted(rows, reverse=True)]
+
+
 def cmd_gmail(a):
+    if getattr(a, 'inbox', False):
+        print('\n'.join(inbox_lines()))
+        return 0
     if getattr(a, 'sort', False) or getattr(a, 'file', None):
         if getattr(a, 'file', None) and not getattr(a, 'id', None):
             print('--file needs a message id')
