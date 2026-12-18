@@ -287,6 +287,14 @@ class Titles(Base):
         titler.handle({'tid': '300'}, answer('Desk empty page status'))
         self.assertEqual(self.bot.call_count, 1)
 
+    def test_title_is_set_once(self):
+        self.thread('320', [user('can you file my email'), asst('Filed.')], title='can you file my email')
+        titler.handle({'tid': '320'}, answer('Gmail filing rules'))
+        self.assertEqual(conversations.title('320'), 'Gmail filing rules')
+        titler.handle({'tid': '320'}, answer('Chat title renaming'))
+        self.assertEqual(conversations.title('320'), 'Gmail filing rules')
+        self.assertEqual(self.bot.call_count, 1)
+
     def test_no_rename_when_the_thread_already_has_the_name_or_too_soon(self):
         self.thread('310', [user('x'), asst('y')], title='Pantry price test')
         titler.handle({'tid': '310'}, answer('Pantry price test'))

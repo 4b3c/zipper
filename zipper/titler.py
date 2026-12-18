@@ -3,7 +3,8 @@ says whether the reply wants him.
 
     turn ends  ->  request(tid)          a file in Inbox/titler/pending/, one per thread
                ->  the drainer           one process on the box, one Haiku call at a time
-               ->  title                 registry row (`title_src: haiku`); thread renamed
+               ->  title                 registry row (`title_src: haiku`); thread renamed.
+                                         Once only: a titled thread keeps its title
                ->  needs / urgent        `deskmarks.classified`: the amber dot, or
                                          a scheduled turn that needs nothing settles
 
@@ -503,7 +504,13 @@ def handle(job, runner=None):
     except Failed as e:
         _log('FAIL  %s %s: %s' % (kind, tid, e))
         return 'failed'
-    said = 'title %r' % out['title'] if out['title'] else 'no usable title'
+    # The title is set once, from the first finished turn, and kept: later turns
+    # only mark. A rename Discord's limit deferred still goes out, under the kept title.
+    kept = row.get('title') if row.get('title_src') == 'haiku' else None
+    if kept:
+        out['title'] = kept
+    said = ('kept title %r' if kept else 'title %r') % out['title'] if out['title'] \
+        else 'no usable title'
     if out['title']:
         _retitle(tid, row, out['title'])
     if kind == 'backfill':

@@ -411,8 +411,9 @@ tmux pane is involved, so the pane/thread coupling in HISTORY.md (2026-09-17) st
     returns it before Claude's own `ai-title`, so the desk, the dashboard list and the thread
     rename all read one record. The thread is renamed through the bot's `/threadrename` when
     the name differs from what it is known to be called (`discord_name`), at most once per 10
-    minutes. Haiku is given the current title and keeps it unless the subject has changed or
-    it is a raw message fragment.
+    minutes. The title is set once, from the first finished turn, and kept: later turns run
+    Haiku only for the marks, and a rename the 10-minute limit deferred goes out under the
+    kept title.
   - **Needs**: `needs` sets the amber dot (`deskmarks.classified`), wakes a snoozed or settled
     thread, and counts as a return, so the row goes to the top of Active. His next message from
     either door, or settling it, clears it; the titler never clears it. `urgent` alone (a
