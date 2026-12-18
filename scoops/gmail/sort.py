@@ -11,8 +11,9 @@ their senders, so they are the operator's, never a default here:
 A rule with `"always": true` ignores `hold` (a login code is never a task).
 
 Only mail he has opened moves: every query carries `-is:unread`, so the
-organizer never files something he hasn't seen. `--file` is explicit and moves
-whatever it is given.
+organizer never files something he hasn't seen. `--file` checks too and refuses an
+unread message: a pass reading a body through the API leaves it unread for him,
+so "the pass has read it" is never "he has seen it".
 
 Rules run in order and the first match wins: filing removes INBOX, so a later
 rule's `in:inbox` no longer sees it. "Moving" is a label plus leaving the inbox;
@@ -122,10 +123,26 @@ def run(backlog=False, only=None, dry=False):
     return steps
 
 
+class Unread(Exception):
+    """--file was given a message he hasn't opened."""
+
+
+def unread(mid):
+    return 'UNREAD' in (_call('messages/' + mid, format='minimal').get('labelIds') or [])
+
+
 def file(mid, label):
-    """One message into one folder, out of the inbox: what a pass does after it
-    has made the message's tasks."""
+    """One message into one folder, out of the inbox: what a pass does once the
+    message needs nothing more from him. Never one he hasn't opened."""
+    if unread(mid):
+        raise Unread(mid)
     move([mid], label_ids([label])[label])
+
+
+def opened_in_inbox():
+    """Ids of inbox mail he has opened: what the evening pass files, or leaves
+    because it still wants something from him."""
+    return search('in:inbox ' + OPENED)
 
 
 def live(seen):

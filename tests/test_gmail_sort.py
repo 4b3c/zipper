@@ -102,6 +102,23 @@ class Sort(unittest.TestCase):
         sort.run(backlog=True)
         self.assertTrue(self.fake.moves)
 
+    def test_file_refuses_unread(self):
+        saved = sort._call
+        try:
+            sort._call = lambda path, *a, **k: {'labelIds': ['INBOX', 'UNREAD']}
+            with self.assertRaises(sort.Unread):
+                sort.file('u1', 'Promos')
+            self.assertEqual(self.fake.moves, [])
+            sort._call = lambda path, *a, **k: {'labelIds': ['INBOX']}
+            sort.file('r1', 'Promos')
+            self.assertEqual(self.fake.moves, [('L_Promos', ['r1'])])
+        finally:
+            sort._call = saved
+
+    def test_opened_in_inbox_skips_unread(self):
+        self.fake.unread = {'c1', 'x1'}
+        self.assertEqual(sort.opened_in_inbox(), ['p1', 'p2', 'n1', 'h1'])
+
     def test_live_never_raises(self):
         def boom(q):
             raise RuntimeError('no network')
