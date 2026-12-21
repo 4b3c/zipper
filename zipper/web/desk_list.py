@@ -23,8 +23,9 @@ and the row is back on Active with the unseen dot.
 
 A thread with nothing new for QUIET seconds settles by itself, derived here on
 read and never written: any new activity moves `came` and it is back on Active,
-with no record to clear. A thread asking him something (amber) or whose turn
-failed never settles this way. Unsettling one sets `kept_at`, which counts as
+with no record to clear. A thread asking him something (amber), whose turn
+failed, or that he marked unread never settles this way. An unseen reply alone
+does not hold a thread: he reads most replies in Discord, which leaves the dot. Unsettling one sets `kept_at`, which counts as
 activity, so it returns to the top of Active for another day. Active and Settled
 are paged rather than cut, so an old conversation is one "Show more" away.
 """
@@ -146,7 +147,8 @@ def place(row, rec, job, running, now):
     elif job:
         shelf, key = 'snoozed', job['due'] if job['due'] is not None else float('inf')
         out.update(wake=job['due'], note=job['note'][:200], after=job['after'][:120])
-    elif came and now - came >= QUIET and not out['needs'] and not out['failed']:
+    elif (came and now - came >= QUIET and not out['needs'] and not out['failed']
+          and not rec.get('unread')):
         shelf, key = 'settled', -(came + QUIET)
         out['settled'] = True
     else:

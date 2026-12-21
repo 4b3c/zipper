@@ -381,7 +381,7 @@ tmux pane is involved, so the pane/thread coupling in HISTORY.md (2026-09-17) st
   **Snoozed**: a manual snooze, or a pending `zipper later` wakeup (read from later's own jobs,
   with its note), by wake time. **Settled**: his mark-done, a scheduled turn the titler found
   quiet, or a day with nothing new (`desk_list.QUIET`, derived on read, never for an amber or
-  failed thread; unsettling sets `kept_at`, which counts as activity), newest first, in a drawer pinned to the foot of the sidebar: shut by default, open or
+  failed thread or one he marked unread; unsettling sets `kept_at`, which counts as activity), newest first, in a drawer pinned to the foot of the sidebar: shut by default, open or
   shut as he last left it (`localStorage`), and shut it is out of j/k's reach. Active and
   Settled page ("Show more"); nothing is cut.
 - **Marks** (`zipper/deskmarks.py`) are one file per thread in `Inbox/desk-marks/`, each

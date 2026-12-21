@@ -51,10 +51,10 @@ class Shelves(unittest.TestCase):
         old = NOW - desk_list.QUIET - 60
         marks = {'q': {}, 'n': {'needs': True, 'needs_at': old}, 'f': {'turn_end': old, 'failed': 'x'},
                  'p': {'pinned_at': 1}, 'k': {'kept_at': NOW - 30}, 'm': {'msg_at': NOW - 30},
-                 'z': {'snoozed_until': NOW + 60}}
-        got, out = shelves([row(t, old) for t in 'qnfpkmz'], marks)
+                 'z': {'snoozed_until': NOW + 60}, 'u': {'unread': True}}
+        got, out = shelves([row(t, old) for t in 'qnfpkmzu'], marks)
         self.assertEqual(got['settled'], ['q'])
-        self.assertEqual(sorted(got['active']), ['f', 'k', 'm', 'n'])
+        self.assertEqual(sorted(got['active']), ['f', 'k', 'm', 'n', 'u'])
         q = out[-1]['rows'][0]
         self.assertTrue(q['settled'])
         self.assertEqual(q['at'], old + desk_list.QUIET)
