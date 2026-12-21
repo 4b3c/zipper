@@ -6,7 +6,8 @@
               door), the last turn's end, or the titler marking it needs-you,
               whichever is latest
     snoozed   a manual snooze, or a pending timed `zipper later` wakeup; by wake time
-    settled   his mark-done, or a quiet scheduled turn (`zipper/titler.py`); newest first
+    settled   his mark-done, a quiet scheduled turn (`zipper/titler.py`), or a day
+              with nothing new (QUIET); newest first
 
 Work still going after the turn ended keeps a thread on Active, over settled and
 over a `later` wakeup, with its own dot and a line saying what (`background`):
@@ -20,8 +21,12 @@ the marks (`zipper/deskmarks.py`), plus `later`'s own jobs for wakeups. A snooze
 needs no timer to end it: once its time has passed it simply stops counting,
 and the row is back on Active with the unseen dot.
 
-Nothing settles a thread by age. Active and Settled are paged rather than cut,
-so an old conversation is one "Show more" away, never gone.
+A thread with nothing new for QUIET seconds settles by itself, derived here on
+read and never written: any new activity moves `came` and it is back on Active,
+with no record to clear. A thread asking him something (amber) or whose turn
+failed never settles this way. Unsettling one sets `kept_at`, which counts as
+activity, so it returns to the top of Active for another day. Active and Settled
+are paged rather than cut, so an old conversation is one "Show more" away.
 """
 import datetime, json, os, time
 
@@ -30,6 +35,7 @@ from .. import convcore, convhead, deskmarks
 
 GRACE = 2.0          # seconds a finished turn stays on Working, so a row does not flicker
 AGENT_QUIET = 120    # a subagent transcript untouched this long is not running
+QUIET = 86400        # a day with nothing new settles a thread
 ACTIVE_PAGE = 40
 SETTLED_PAGE = 10
 SHELVES = (('pinned', 'Pinned'), ('working', 'Working'), ('active', 'Active'),
@@ -115,7 +121,8 @@ def place(row, rec, job, running, now):
     # A reply that wants him is a return in its own right: it goes to the top
     # of Active when the titler marks it, not only when the turn ended.
     asked = _num(rec.get('needs_at')) if rec.get('needs') else 0
-    came = max(_num(rec.get('msg_at')), turn_end, woke, asked, _num(row.get('last')))
+    came = max(_num(rec.get('msg_at')), turn_end, woke, asked, _num(row.get('last')),
+               _num(rec.get('kept_at')))
     out = {'thread_id': tid, 'title': row.get('title') or 'conversation',
            'desk': bool(row.get('desk')), 'tokens': row.get('tokens') or 0,
            'pinned': bool(rec.get('pinned_at')), 'settled': bool(rec.get('settled_at')),
@@ -139,10 +146,13 @@ def place(row, rec, job, running, now):
     elif job:
         shelf, key = 'snoozed', job['due'] if job['due'] is not None else float('inf')
         out.update(wake=job['due'], note=job['note'][:200], after=job['after'][:120])
+    elif came and now - came >= QUIET and not out['needs'] and not out['failed']:
+        shelf, key = 'settled', -(came + QUIET)
+        out['settled'] = True
     else:
         shelf, key = 'active', -came
     out['shelf'] = shelf
-    out['at'] = {'settled': _num(rec.get('settled_at'))}.get(shelf, came)
+    out['at'] = {'settled': _num(rec.get('settled_at')) or came + QUIET}.get(shelf, came)
     # Read with nothing new: dimmed a little. Never a thread that wants him.
     out['dim'] = not (out['working'] or out['needs'] or out['failed'] or out['unseen'] or bg)
     return out, key
