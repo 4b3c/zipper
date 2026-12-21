@@ -249,13 +249,14 @@ async function pollReview(r){
     else if (state === 'rejected') label = '❌ rejected at ' + (d.stage || '?');
     else label = STAGE[d.stage] || STAGE[state] || state || '';
     r.st.textContent = label;
+    r.label = label; r.stage = d.stage;
     r.st.className = 'st ' + (/✅/.test(label) ? 'good' : /❌/.test(label) ? 'bad' : 'live');
     r.b.querySelector('summary b').textContent = 'Code review · round ' + r.round + (d.title ? ' · ' + d.title : '');
     if (['merged', 'rejected', 'superseded'].includes(state)) {
-      r.done = true;
+      r.done = true; r.label = '';
       if (state === 'rejected' && d.stage !== 'tester' && d.detail) r.detail.textContent = d.detail;
     }
-  } catch (e) {} finally { r.busy = false; }
+  } catch (e) {} finally { r.busy = false; if (typeof busy === 'function') busy(S.running); }
 }
 setInterval(() => { if (document.visibilityState === 'visible') REVIEWS.forEach(pollReview); }, 2500);
 """ + AGENT_JS

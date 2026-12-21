@@ -72,7 +72,18 @@ code.path{cursor:pointer;text-decoration:underline dotted var(--dim)}
 .tool .err{color:var(--warn)}
 .tool pre{max-height:360px;overflow:auto;white-space:pre-wrap}
 #err{color:var(--warn);font-size:13px;padding:0 18px}
-#compose{border-top:1px solid var(--line);padding:10px 18px 14px}
+#status{border-top:1px solid var(--line);padding:6px 18px 0;font-size:13px;color:var(--dim)}
+#status:has(.inner:empty){display:none}
+#status .inner{max-width:860px;margin:0 auto;display:flex;flex-direction:column;gap:2px}
+#status .row{display:flex;gap:8px;align-items:center;min-width:0}
+#status .row span{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;min-width:0}
+#status .row b{font-weight:600;color:var(--fg);flex:none}
+#status .dot{display:block;width:8px;height:8px;box-sizing:border-box;border-radius:50%;flex:none;border:1.5px solid var(--dim)}
+#status .on .dot{border:0;background:var(--ok);animation:statusbeat 1.2s ease-in-out infinite}
+#status .on.tester .dot{background:var(--accent)}
+#status .on span{color:var(--fg)}
+@keyframes statusbeat{0%,100%{opacity:.55}50%{opacity:1}}
+#compose{padding:8px 18px 14px}
 #compose .inner{max-width:860px;margin:0 auto}
 #topics{display:flex;gap:6px;flex-wrap:wrap;align-items:center;font-size:13px;color:var(--dim);margin-bottom:8px}
 #topics:empty{display:none}
@@ -191,12 +202,51 @@ function busy(running){
   const on = !!(running || S.waiting);
   $('#top .state').textContent = on ? 'working…' : '';
   $('#stop').style.display = running ? '' : 'none';
+  status(running, on);
   let t = $('#think');
   if (!on) { t?.remove(); return; }
   if (!t) { t = document.createElement('div'); t.id = 'think'; t.title = 'Working'; t.innerHTML = '<i></i><i></i><i></i>'; }
   $('#log .inner').appendChild(t);         // always last, below anything new
 }
 const ATTACH = 'attached file saved here: ';
+
+// ---- the status line above the composer: always says what is happening now.
+// One row for this conversation's turn, and one per thing still running for it
+// after the turn (a code review's tester, a subagent, a watched command), so a
+// glance at the bottom of the page answers "is anything working?" without
+// scrolling to find a block.
+function doing(stream, latest){
+  // The newest tool call that has not returned (or, with `latest`, the newest
+  // at all: a tester's calls are often over between two polls).
+  const open = Object.values(stream?.tools || {}).filter(t => latest || !t.done);
+  const t = open[open.length - 1];
+  if (!t) return '';
+  const it = t.it, s = it.summary || '';
+  if (t.agent) return 'Agent: ' + (s || 'working');
+  if (it.name === 'Bash') return 'Running: ' + (s || 'a command');
+  const v = {Read: 'Reading', Edit: 'Editing', Write: 'Writing', Grep: 'Searching', Glob: 'Searching',
+             WebFetch: 'Fetching', WebSearch: 'Searching the web'}[it.name];
+  const file = /^\//.test(s) ? s.split('/').pop() : s;
+  return (v || it.name) + (file ? ' ' + file : '');
+}
+function status(running, on){
+  const rows = [];
+  if (running) rows.push(['on', 'Zipper', doing(S.stream) || 'Thinking…']);
+  else if (on) rows.push(['on', 'Zipper', 'Starting…']);
+  let review = false;
+  REVIEWS.filter(r => !r.done && r.label).forEach(r => {
+    review = true;
+    const now = r.stage === 'tester' ? doing(r.stream, true) : '';
+    rows.push(['on tester', 'Tester', 'round ' + r.round + ' · ' + r.label + (now ? ' · ' + now : '')]);
+  });
+  // The server's view, for what this page has no block for (a review asked
+  // for further up than has loaded, a subagent, a watched command).
+  if (S.background && !(review && /^reviewing/.test(S.background)))
+    rows.push(['on tester', /^reviewing/.test(S.background) ? 'Tester' : 'Background', S.background]);
+  if (!rows.length) rows.push(['', 'Zipper', 'Idle']);
+  $('#status .inner').innerHTML = rows.map(([c, who, what]) =>
+    '<div class="row ' + c + '"><i class="dot"></i><b>' + esc(who) + '</b><span title="' + esc(what) + '">' + esc(what) + '</span></div>').join('');
+}
 
 async function api(path, body){
   const r = await fetch(path, body ? {method:'POST', headers:{'Content-Type':'application/json'}, body: JSON.stringify(body)} : {});
@@ -231,6 +281,7 @@ async function poll(){
     if (stick && (d.items.length || S.pending.length)) $('#log').scrollTop = 1e9;
     if (S.running && !d.running) seenNow();      // a reply landed while he watched
     S.running = d.running;
+    S.background = d.background || '';
     if (d.error || (S.waitEl && !S.waitEl.isConnected && !d.running)) S.waiting = 0;
     busy(d.running);
     $('#err').textContent = S.sendErr || (d.error ? 'Not delivered: ' + d.error : '');
@@ -295,6 +346,7 @@ function openConv(tid){
   if (!tid) stats();
   topicPicker();
   $('#err').textContent = ''; $('#stop').style.display = 'none'; $('#top .state').textContent = '';
+  S.background = ''; $('#status .inner').innerHTML = '';     // the old thread's rows, until this one polls
   SIDE.hold = ''; closeMenu();
   loadList(); poll(); beat();
   // Moving with j/k keeps the keyboard on the list; anything else is about to type.
@@ -436,6 +488,7 @@ def page():
             '<span class="title"></span><span class="state"></span>'
             '<button id="stop" style="display:none">Stop</button></div>'
             '<div id="log"><div class="inner"></div></div><div id="err"></div>'
+            '<div id="status"><div class="inner"></div></div>'
             '<div id="compose"><div class="inner"><div id="topics"></div><div id="atts"></div>'
             '<textarea id="box" rows="1" placeholder="Message Zipper (paste or drop images)"></textarea>'
             '</div></div></main></section>'

@@ -206,7 +206,24 @@ def log(tid, after=-1, before=None):
            'error': (conversations.load().get(str(tid)) or {}).get('desk_error') or ''}
     if p:
         res.update(_earlier(p, before) if before is not None else _read(p, after))
+    res['background'] = _background(str(tid), p)
     return res
+
+
+def _background(tid, path):
+    """What is still running for this thread after its turn, as the sidebar
+    says it (`desk_list`): a code review in flight, or a subagent writing."""
+    from . import desk_list
+    now = time.time()
+    try:
+        under = desk_list.reviews(now).get(tid)
+    except Exception:
+        under = ''
+    try:
+        agent = bool(path) and desk_list.agent_running(path, now)
+    except Exception:
+        agent = False
+    return under or ('agent running' if agent else '')
 
 
 def _parse(lines):
