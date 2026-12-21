@@ -13,7 +13,7 @@ from .desk_graph_ui import GRAPH_CSS, GRAPH_JS
 
 CSS = r"""
 :root{--bg:#fbfaf8;--fg:#1c1a17;--dim:#6d675e;--line:#e2ded6;--card:#fff;--accent:#8c1d40;--warn:#b3541e;--ok:#3f6f4a;--me:#f1ece4;--sel:#e4dccf}
-@media(prefers-color-scheme:dark){:root{--bg:#171614;--fg:#ece8e1;--dim:#989186;--line:#2f2c28;--card:#1e1d1a;--accent:#e0708f;--warn:#e0965c;--ok:#7fb98b;--me:#26231f;--sel:#3a352e}}
+@media(prefers-color-scheme:dark){:root{--bg:#2a2926;--fg:#e8e4dd;--dim:#aaa397;--line:#45413b;--card:#32302c;--accent:#e0708f;--warn:#e0965c;--ok:#7fb98b;--me:#393632;--sel:#4f4a43}}
 *{box-sizing:border-box}
 html,body{height:100%;margin:0}
 body{background:var(--bg);color:var(--fg);font:15px/1.55 -apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;display:flex;flex-direction:column}
