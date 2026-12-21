@@ -47,6 +47,29 @@ class Shelves(unittest.TestCase):
         self.assertEqual(got, {'pinned': ['p'], 'working': ['w'], 'active': ['a'],
                                'snoozed': ['z'], 'settled': ['s']})
 
+    def test_a_quiet_day_settles(self):
+        old = NOW - desk_list.QUIET - 60
+        marks = {'q': {}, 'n': {'needs': True, 'needs_at': old}, 'f': {'turn_end': old, 'failed': 'x'},
+                 'p': {'pinned_at': 1}, 'k': {'kept_at': NOW - 30}, 'm': {'msg_at': NOW - 30},
+                 'z': {'snoozed_until': NOW + 60}, 'u': {'unread': True}}
+        got, out = shelves([row(t, old) for t in 'qnfpkmzu'], marks)
+        self.assertEqual(got['settled'], ['q'])
+        self.assertEqual(sorted(got['active']), ['f', 'k', 'm', 'n', 'u'])
+        q = out[-1]['rows'][0]
+        self.assertTrue(q['settled'])
+        self.assertEqual(q['at'], old + desk_list.QUIET)
+        got, _ = shelves([row('r', NOW - desk_list.QUIET + 60)], {})
+        self.assertEqual(got['active'], ['r'])
+
+    def test_unsettling_an_aged_thread_brings_it_back(self):
+        deskmarks.act('77', 'unsettle', now=NOW)
+        rec = deskmarks.get('77')
+        self.assertEqual(rec['kept_at'], NOW)
+        got, _ = shelves([row('77', NOW - 5 * desk_list.QUIET)], {'77': rec})
+        self.assertEqual(got['active'], ['77'])
+        before, _ = deskmarks.act('77', 'settle', now=NOW)
+        self.assertEqual(before['kept_at'], NOW)
+
     def test_pinned_beats_working_and_working_beats_settled(self):
         got, _ = shelves([row('p'), row('s')], {'p': {'pinned_at': 1}, 's': {'settled_at': 1}},
                          running={'p', 's'})

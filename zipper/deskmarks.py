@@ -3,7 +3,9 @@
 One small record per thread, in `Inbox/desk-marks/<thread>.json`:
 
     pinned_at       when he pinned it; pinned rows sort by this
-    settled_at      his mark-done, or the titler's for a quiet scheduled turn; never by age
+    settled_at      his mark-done, or the titler's for a quiet scheduled turn (a day
+                    with nothing new also settles, derived in `web/desk_list.py`)
+    kept_at         his unsettle: counts as activity, so an aged-out thread comes back
     snoozed_until   a manual snooze's wake time (epoch); past means it has woken
     last_viewed     when he last had it in front of him (desk, or wrote from Discord)
     unread          his "mark unread", until he next views it
@@ -38,11 +40,11 @@ import contextlib, fcntl, json, os, re, time
 from .core import INBOX
 
 DIR = os.path.join(INBOX, 'desk-marks')
-FIELDS = ('pinned_at', 'settled_at', 'snoozed_until', 'last_viewed', 'unread',
+FIELDS = ('pinned_at', 'settled_at', 'kept_at', 'snoozed_until', 'last_viewed', 'unread',
           'needs', 'needs_at', 'urgent', 'msg_at', 'sent_at', 'turn_end', 'failed')
 # What a row's menu changes, and so what undo puts back. Never the facts
 # (messages, turns, views): undoing a pin must not un-happen a reply.
-CHOICES = ('pinned_at', 'settled_at', 'snoozed_until', 'unread')
+CHOICES = ('pinned_at', 'settled_at', 'kept_at', 'snoozed_until', 'unread')
 HIS = ('discord', 'desk')       # the doors his own messages come through
 
 
@@ -223,7 +225,7 @@ def act(tid, action, until=None, state=None, now=None):
             # Settling is his answer to whatever it was asking: it is handled.
             rec.update(settled_at=now, pinned_at=None, snoozed_until=None, needs=False, urgent=False)
         elif action == 'unsettle':
-            rec['settled_at'] = None
+            rec.update(settled_at=None, kept_at=now)
         elif action == 'snooze':
             until = float(until)
             if until <= now:
