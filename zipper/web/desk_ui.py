@@ -73,6 +73,7 @@ code.path{cursor:pointer;text-decoration:underline dotted var(--dim)}
 .tool pre{max-height:360px;overflow:auto;white-space:pre-wrap}
 #err{color:var(--warn);font-size:13px;padding:0 18px}
 #status{border-top:1px solid var(--line);padding:6px 18px 0;font-size:13px;color:var(--dim)}
+#status:has(.inner:empty){display:none}
 #status .inner{max-width:860px;margin:0 auto;display:flex;flex-direction:column;gap:2px}
 #status .row{display:flex;gap:8px;align-items:center;min-width:0}
 #status .row span{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;min-width:0}
@@ -345,6 +346,7 @@ function openConv(tid){
   if (!tid) stats();
   topicPicker();
   $('#err').textContent = ''; $('#stop').style.display = 'none'; $('#top .state').textContent = '';
+  S.background = ''; $('#status .inner').innerHTML = '';     // the old thread's rows, until this one polls
   SIDE.hold = ''; closeMenu();
   loadList(); poll(); beat();
   // Moving with j/k keeps the keyboard on the list; anything else is about to type.
