@@ -567,7 +567,7 @@ def send(tid, text, topic=''):
                 with _OPENING_LOCK:
                     _OPENING.pop(key, None)
             mine['done'].set()
-    return _deliver(str(tid), text, topic, mirror=True)
+    return _accept(str(tid), text, topic, mirror=True)
 
 
 def _open_new(text, topic, mine):
@@ -595,10 +595,15 @@ def _open_new(text, topic, mine):
             chat.discord_send('', file_path=p, thread_id=tid, silent=True)
         except Exception as e:
             publish('status', 'desk        mirror to %s failed: %s' % (tid, e))
-    return _deliver(tid, text, topic, mirror=False)
+    return _accept(tid, text, topic, mirror=False)
 
 
-def _deliver(tid, text, topic, mirror):
+def _accept(tid, text, topic, mirror):
+    """Take a desk message: mark the thread, then hand it over off the request.
+
+    Not named `_deliver`: that is the handover `_handoff` calls, and a second
+    definition would shadow it so every desk message died in the thread.
+    """
     if mirror:
         if not conversations.load().get(tid):
             return {'ok': False, 'error': 'no such conversation'}
