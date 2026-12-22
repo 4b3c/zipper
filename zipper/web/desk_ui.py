@@ -13,10 +13,10 @@ from .desk_graph_ui import GRAPH_CSS, GRAPH_JS
 
 CSS = r"""
 :root{--bg:#fbfaf8;--fg:#1c1a17;--dim:#6d675e;--line:#e2ded6;--card:#fff;--accent:#8c1d40;--warn:#b3541e;--ok:#3f6f4a;--me:#f1ece4;--sel:#e4dccf}
-@media(prefers-color-scheme:dark){:root{--bg:#2a2926;--fg:#e8e4dd;--dim:#aaa397;--line:#45413b;--card:#32302c;--accent:#e0708f;--warn:#e0965c;--ok:#7fb98b;--me:#393632;--sel:#4f4a43}}
+@media(prefers-color-scheme:dark){:root{--bg:#36383d;--fg:#e3e5e8;--dim:#b0b3b8;--line:#4a4d53;--card:#3f4147;--accent:#e98aa4;--warn:#e9a46e;--ok:#8cc598;--me:#45474d;--sel:#55585f}}
 *{box-sizing:border-box}
 html,body{height:100%;margin:0}
-body{background:var(--bg);color:var(--fg);font:15px/1.55 -apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;display:flex;flex-direction:column}
+body{background:var(--bg);color:var(--fg);font:16px/1.5 -apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;display:flex;flex-direction:column}
 a{color:var(--accent)}
 button{font:inherit;color:var(--fg);background:var(--card);border:1px solid var(--line);border-radius:6px;padding:4px 10px;cursor:pointer}
 button:hover{border-color:var(--dim)}
@@ -403,6 +403,14 @@ $('#box').addEventListener('paste', e => {
 $('#compose').addEventListener('drop', e => { e.preventDefault(); [...e.dataTransfer.files].forEach(attach); });
 
 async function send(){
+  // One send at a time: opening a new thread waits on Discord, and a second
+  // Enter meanwhile used to open a second thread.
+  if (S.sending) return;
+  S.sending = true;
+  try { await sendNow(); } finally { S.sending = false; }
+}
+
+async function sendNow(){
   const box = $('#box'), typed = box.value.trim(), from = S.tid || '';
   if (!typed && !S.atts.length) return;
   await Promise.all(S.atts.map(a => a.ready));
@@ -412,7 +420,7 @@ async function send(){
   const atts = S.atts; S.atts = []; $('#atts').innerHTML = '';
   // Clear the draft it was typed in, not whatever box is in front now: he may
   // have switched threads while the uploads finished.
-  if (S.draftFor === from) { box.value = ''; grow(); }
+  if (S.draftFor === from || S.tid === from) { box.value = ''; grow(); }
   try { localStorage.removeItem(draftKey(from)); } catch (e) {}
   const el = document.createElement('div'); el.className = 'msg user pending'; userBody(el, text);
   const stopping = /^stop$/i.test(text);
@@ -444,6 +452,8 @@ async function send(){
   try { localStorage.removeItem(draftKey('')); } catch (e) {}
   S.draftFor = d.thread_id; saveDraft();
   S.topic = ''; $('#topics').innerHTML = '';
+  // A repeat of a message that already opened a thread: go to that one.
+  if (d.dup) { el.remove(); S.tid = d.thread_id; S.offset = -1; history.replaceState(null, '', '#' + d.thread_id); S.pending = []; loadList(); return; }
   S.tid = d.thread_id; S.offset = -1; history.replaceState(null, '', '#' + d.thread_id); S.pending = [{text, el}]; S.waiting = Date.now(); loadList();
 }
 

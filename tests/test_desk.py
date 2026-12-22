@@ -264,6 +264,18 @@ class Topic(unittest.TestCase):
         self.assertIn('CONTEXT OF pantry', body)              # the prompt carries the topic
         self.assertEqual(conversations.load()['tt1'].get('topic'), 'pantry')
 
+    def test_a_repeated_send_joins_the_thread_the_first_opened(self):
+        desk._OPENING.clear()
+        self.addCleanup(desk._OPENING.clear)
+        first, bot, _ = self._send('', 'why so many chats', '')
+        again, bot2, th = self._send('', 'why so many  chats\\', '')
+        self.assertEqual(first['thread_id'], 'tt1')
+        self.assertEqual(again, {'ok': True, 'thread_id': 'tt1', 'dup': True})
+        bot2.assert_not_called()                             # no second thread
+        th.assert_not_called()                               # and no second turn
+        other, bot3, _ = self._send('', 'something else', '')
+        bot3.assert_called_once()
+
     def test_unknown_or_disabled_topic_is_refused(self):
         self.assertFalse(self._send('', 'hi', 'nope')[0]['ok'])
         res, bot, _ = self._send('', 'hi', 'pantry', enabled=False)
