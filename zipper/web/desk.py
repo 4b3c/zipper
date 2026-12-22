@@ -512,6 +512,15 @@ def topics():
     return sorted((settings.get('scoops.topics.topics') or {}).keys())
 
 
+_OPENING = {}                       # normalized text -> {'at', 'tid', 'done'}
+_OPENING_LOCK = threading.Lock()
+SAME_SEND = 120                      # seconds a repeated new-conversation text reuses its thread
+
+
+def _opening_key(text, topic):
+    return (topic or '') + '\0' + ' '.join(text.rstrip('\\').split()).lower()
+
+
 def send(tid, text, topic=''):
     """A message typed at the desk. No `tid` opens a new conversation.
 
@@ -529,36 +538,68 @@ def send(tid, text, topic=''):
         return {'ok': False, 'error': 'empty message'}
     if not chat.discord_on():
         return {'ok': False, 'error': 'the discord scoop is off; the desk mirrors into Discord'}
-    mirror = bool(tid)              # a new thread's opening post is its mirror
+    # A new thread's opening post is its mirror, so only an existing one mirrors.
     topic = (topic or '').strip() if not tid else ''
     if topic and topic not in topics():
         return {'ok': False, 'error': 'no topic %r' % topic}
     if not tid:
-        words, paths = _split_attachments(text)
-        title = ' '.join(words.split())[:60] or 'desk conversation'
-        thread = {'message': '%s %s' % (GLYPH, words or 'image'), 'name': title, 'silent': True}
-        channel = str((settings.get('scoops.topics.topics') or {}).get(topic, {}).get('channel') or '') if topic else ''
-        if channel:
-            thread['channel_id'] = channel
+        # One message, one thread: a repeated Enter (or a retry after the page
+        # gave up waiting on Discord) joins the thread the first one opened.
+        key, now = _opening_key(text, topic), time.time()
+        with _OPENING_LOCK:
+            for k in [k for k, v in _OPENING.items() if now - v['at'] > SAME_SEND]:
+                del _OPENING[k]
+            mine = _OPENING.get(key)
+            if mine is None:
+                mine = _OPENING[key] = {'at': now, 'tid': None, 'done': threading.Event()}
+                first = True
+            else:
+                first = False
+        if not first:
+            mine['done'].wait(35)
+            if mine['tid']:
+                return {'ok': True, 'thread_id': mine['tid'], 'dup': True}
+            return {'ok': False, 'error': 'the first send of this message is still opening a thread'}
         try:
-            r = chat._bot('/thread', thread, timeout=30)
+            return _open_new(text, topic, mine)
+        finally:
+            if not mine['tid']:
+                with _OPENING_LOCK:
+                    _OPENING.pop(key, None)
+            mine['done'].set()
+    return _deliver(str(tid), text, topic, mirror=True)
+
+
+def _open_new(text, topic, mine):
+    """Open the Discord thread for a new conversation, then deliver into it."""
+    words, paths = _split_attachments(text)
+    title = ' '.join(words.split())[:60] or 'desk conversation'
+    thread = {'message': '%s %s' % (GLYPH, words or 'image'), 'name': title, 'silent': True}
+    channel = str((settings.get('scoops.topics.topics') or {}).get(topic, {}).get('channel') or '') if topic else ''
+    if channel:
+        thread['channel_id'] = channel
+    try:
+        r = chat._bot('/thread', thread, timeout=30)
+    except Exception as e:
+        return {'ok': False, 'error': 'could not open a thread: %s' % e}
+    if not r.get('ok'):
+        return {'ok': False, 'error': r.get('error') or 'could not open a thread'}
+    tid = mine['tid'] = str(r['thread_id'])
+    conversations.touch(tid, title=title, desk=True)
+    if topic:
+        # On the row, so a peer's message for this topic finds the
+        # conversation while it is warm (topics: routed), as `/discord` does.
+        conversations.touch(tid, topic=topic)
+    for p in paths:
+        try:
+            chat.discord_send('', file_path=p, thread_id=tid, silent=True)
         except Exception as e:
-            return {'ok': False, 'error': 'could not open a thread: %s' % e}
-        if not r.get('ok'):
-            return {'ok': False, 'error': r.get('error') or 'could not open a thread'}
-        tid = str(r['thread_id'])
-        conversations.touch(tid, title=title, desk=True)
-        if topic:
-            # On the row, so a peer's message for this topic finds the
-            # conversation while it is warm (topics: routed), as `/discord` does.
-            conversations.touch(tid, topic=topic)
-        for p in paths:
-            try:
-                chat.discord_send('', file_path=p, thread_id=tid, silent=True)
-            except Exception as e:
-                publish('status', 'desk        mirror to %s failed: %s' % (tid, e))
-    else:
-        tid = str(tid)
+            publish('status', 'desk        mirror to %s failed: %s' % (tid, e))
+    return _deliver(tid, text, topic, mirror=False)
+
+
+def _deliver(tid, text, topic, mirror):
+    if mirror:
         if not conversations.load().get(tid):
             return {'ok': False, 'error': 'no such conversation'}
         if stopturn.is_stop(text):
