@@ -116,6 +116,12 @@ server {
         proxy_set_header X-Real-IP "";
         proxy_pass http://127.0.0.1:%(web)s;
     }
+    location = /api/desk/upload {
+        # A pasted screenshot is several megabytes; nginx's default is 1m, and
+        # the desk caps uploads at 20m itself (desk.UPLOAD_MAX).
+        client_max_body_size 21m;
+        proxy_pass http://127.0.0.1:%(web)s;
+    }
     location ~ ^/(api/inputs/|api/canvas|api/hours|api/worklist$|api/done$|ext/|bookmarklet) {
         auth_basic off;
         auth_request off;

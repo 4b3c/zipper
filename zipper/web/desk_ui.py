@@ -390,7 +390,10 @@ async function attach(file){
   $('#atts').appendChild(chip);
   const a = {chip, path: '', ready: null};
   a.ready = fetch('/api/desk/upload', {method: 'POST', headers: {'X-Name': encodeURIComponent(file.name || 'pasted.png')}, body: file})
-    .then(r => r.json()).then(d => { if (d.ok) a.path = d.path; else { chip.remove(); S.atts = S.atts.filter(z => z !== a); S.sendErr = $('#err').textContent = 'Upload failed: ' + (d.error || ''); } });
+    // A refusal from nginx (413) is an HTML page, not JSON; it must still say why.
+    .then(r => r.json().catch(() => ({ok: false, error: r.status === 413 ? 'too large' : 'HTTP ' + r.status})))
+    .catch(e => ({ok: false, error: String(e.message || e)}))
+    .then(d => { if (d.ok) a.path = d.path; else { chip.remove(); S.atts = S.atts.filter(z => z !== a); S.sendErr = $('#err').textContent = 'Upload failed: ' + (d.error || ''); } });
   x.onclick = () => { chip.remove(); S.atts = S.atts.filter(z => z !== a); };
   S.atts.push(a);
 }
