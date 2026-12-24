@@ -95,6 +95,10 @@ server {
     location = /api/msg { return 404; }   # peers only, on 8898, where X-Real-IP is nginx's
     location = /_zipper_auth {
         internal;
+        # The check runs as a subrequest of the real one and is held to this
+        # location's body limit, though the body is never sent: without it every
+        # upload over 1m (desk screenshots) fails here with a 500.
+        client_max_body_size 64m;
         proxy_pass http://127.0.0.1:%(web)s/auth/check;
         proxy_pass_request_body off;
         proxy_set_header Content-Length "";
