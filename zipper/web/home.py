@@ -513,6 +513,22 @@ li.hid{display:none}
 .nav a.gap{border:1px solid var(--line);border-radius:6px;padding:4px 10px}
 .rowmeta,.del,.tick{font-family:var(--sans)}
 .rowmeta{letter-spacing:0}
+/* Sections, not cards: one surface, as the desk is, with hairlines between
+   rows and between the panels in a row. `body` outranks CARD_CSS, which loads
+   after this. */
+body .panel{background:none;border:0;border-radius:0}
+body .panel .ph{border-bottom:0;padding-bottom:6px}
+body .cols,body .cols2,body .cols3,body .cardrow{gap:0;margin-top:0;border-top:1px solid var(--line)}
+body .panel:has(> .pb > .pgcat){margin-top:0;border-top:1px solid var(--line)}
+body :is(.cols,.cols2,.cols3,.cardrow) > .panel + .panel{border-left:1px solid var(--line)}
+/* Without a card's frame, a list cut off at the rule reads as broken; a fade
+   says it scrolls. */
+body .pb:not(.fit){-webkit-mask-image:linear-gradient(to bottom,#000 calc(100% - 22px),transparent);
+  mask-image:linear-gradient(to bottom,#000 calc(100% - 22px),transparent);padding-bottom:18px}
+body .foot{margin-top:0;padding-top:14px;border-top:1px solid var(--line)}
+@media(max-width:1180px){body .cols > .panel.tasks{border-left:0;border-top:1px solid var(--line)}}
+@media(max-width:820px){body :is(.cols,.cols2,.cols3,.cardrow) > .panel + .panel{border-left:0;
+  border-top:1px solid var(--line)}}
 .closewhy button{font:12.5px/1.3 var(--sans);letter-spacing:0;padding:5px 10px;opacity:1;
   border-radius:6px;border:1px solid var(--line);background:var(--card);color:var(--fg)}
 .closewhy button:hover{border-color:var(--dim)}
