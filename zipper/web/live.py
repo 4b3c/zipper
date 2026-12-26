@@ -93,7 +93,8 @@ LIVE_JS = """
   async function poll(){
     // Someone typing a reason into a task (closewhy.py): a swap would throw it away.
     const ae=document.activeElement;
-    if(busy||document.hidden||Date.now()-touched<4000||(ae&&ae.closest&&ae.closest('.closewhy'))) return;
+    // In the app, only while the Dashboard tab is in front (shell.py).
+    if(busy||document.hidden||(window.TAB&&TAB.cur!=='dashboard')||Date.now()-touched<4000||(ae&&ae.closest&&ae.closest('.closewhy'))) return;
     busy=true;
     try{
       // Which board this is travels as `path`: /p/<key> fingerprints its own cards.
@@ -122,6 +123,7 @@ LIVE_JS = """
 
   // A card's button redraws the page at once rather than waiting for the poll.
   window.zipperRefresh=()=>refresh();
+  window.zipperPoll=()=>poll();
   setInterval(poll,10000);
   setInterval(clock,30000);
   document.addEventListener('visibilitychange',()=>{if(!document.hidden){clock();poll();}});

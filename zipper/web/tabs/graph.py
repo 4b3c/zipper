@@ -1,21 +1,21 @@
-"""The desk's graph half: Obsidian's graph view over the vault, on a canvas.
+"""The Graph tab: Obsidian's graph view over the vault, on a canvas.
 
 Data from `graph.py` (`/api/desk/graph`). A force layout run in the page, the way
 d3-force does it: springs on links, Barnes-Hut repulsion between nodes, a pull to
 the centre, and a cooling `alpha` so it settles and stops drawing. Hovering a node
-dims everything it is not linked to; clicking a note opens it in the files half;
+dims everything it is not linked to; clicking a note opens it in the Files tab;
 dragging moves a node, dragging the background pans, the wheel zooms.
 
 **Local** shows only the open file's neighbourhood, as Obsidian's local graph does.
 The settings (what to draw, the forces) are kept in localStorage, per browser.
 
-This script runs after the chat script and before the files script, and uses its
-`$`, `api` and `esc`; `F` and `openFile` come from the files script and are only
-touched from handlers that run after both have loaded.
+Uses `common.py`'s `$`, `api` and `esc`. **Local** reads the Files tab's open
+file (`F`) when that tab has been loaded, and the whole graph otherwise.
 """
 
 GRAPH_CSS = r"""
-#graph{position:relative;background:var(--bg)}
+body{display:flex;min-height:0}
+#graph{flex:1;position:relative;background:var(--bg);min-width:0}
 #gcv{position:absolute;inset:0;width:100%;height:100%;display:block;cursor:grab;touch-action:none}
 #gcv.drag{cursor:grabbing}
 #gcv.hov{cursor:pointer}
@@ -45,7 +45,7 @@ const G = {nodes: [], links: [], by: {}, sig: '', vis: [], vlinks: [], adj: {}, 
 // Folder colours; green is left for tags and gold for attachments, as Obsidian draws them.
 const GPAL = ['#7c6cd6', '#d0743c', '#3f9a8c', '#c2557a', '#5f8fd6', '#b061c4', '#d05a4a', '#4aa5c4', '#9a7458', '#6c7fa0'];
 const gcv = $('#gcv'), gx = gcv.getContext('2d');
-function gshown(){ return document.body.classList.contains('g'); }
+function gshown(){ return TAB.cur === 'graph'; }
 function gsave(){ localStorage.setItem('desk.graph', JSON.stringify(G.opt)); }
 function gcss(v){ return getComputedStyle(document.body).getPropertyValue(v).trim(); }
 
@@ -257,7 +257,7 @@ gcv.addEventListener('pointerup', e => {
   const n = G.drag, click = G.moved < 3;
   G.drag = null; G.pan = null; gcv.classList.remove('drag');
   if (n && click) {
-    if (n.kind === 'note' || n.kind === 'file') openFile('vault', n.path);
+    if (n.kind === 'note' || n.kind === 'file') tabShow('files', {open: {root: 'vault', path: n.path}});
     else if (n.kind === 'tag') { G.q = '#' + n.name; $('#gq').value = G.q; graphFilter(true); }
   }
   gwake();
@@ -310,4 +310,21 @@ setInterval(() => {
 }, 700);
 setInterval(() => { if (gshown() && document.visibilityState === 'visible') graphLoad(); }, 20000);
 function graphShow(){ if (!G.sig) graphLoad(); else gwake(); }
+TAB.hooks.graph = {show(){ graphShow(); }};
 """
+
+
+HTML = ('<div id="graph"><canvas id="gcv"></canvas>'
+        '<div class="gctl"><input id="gq" type="search" placeholder="Search files, or #tag">'
+        '<span class="gcount"></span>'
+        '<button id="glocal" title="Only the open file and what links to it">Local</button>'
+        '<button id="gopt" title="Filters, groups and forces">&#9881;</button></div>'
+        '<div id="gset"></div></div>')
+
+
+TITLE = 'Graph · Zipper'
+
+
+def render(query=''):
+    """(css, html, js) for the shell; the markup never depends on the query."""
+    return GRAPH_CSS, HTML, GRAPH_JS

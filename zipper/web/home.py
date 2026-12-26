@@ -27,6 +27,7 @@ from .base import *
 from .base import box, core, canvas, events, metrics, usage
 from .feed import feed_load, feed_rows, note_rows
 from .js import TICKJS
+from . import theme
 from .closewhy import CLOSE_CSS, CLOSE_JS, close_form
 from .conv import _queue_prompt, current_conversation
 from .live import LIVE_JS, live_sig
@@ -203,11 +204,13 @@ def done_task_rows():
 
 
 def _page(title, css, body, extra_js=''):
+    """A standalone page drawn with the dashboard's pieces (a board, /p/<key>)."""
     return ('<!doctype html><html lang="en"><head><meta charset="utf-8">'
             '<meta name="viewport" content="width=device-width,initial-scale=1">'
-            '<title>%s</title><style>%s%s</style></head><body>%s'
+            '<title>%s</title><style>%s%s%s</style></head><body>%s'
             '<script>%s%s</script></body></html>'
-            % (esc(title), BASE_CSS + CLOSE_CSS, css, body, TICKJS + CLOSE_JS, SCROLLJS + extra_js))
+            % (esc(title), theme.CSS, BASE_CSS + CLOSE_CSS, css + FLAT_CSS, body,
+               TICKJS + CLOSE_JS, SCROLLJS + extra_js))
 
 
 SCROLLJS = """
@@ -270,18 +273,12 @@ li.crossed .rowtitle{text-decoration:line-through}
 .row.has:hover .rowtitle:after{opacity:.7}
 .row.has.open .rowtitle:after{transform:translateY(-1px) rotate(90deg)}
 .rowmeta{font:10.5px/1.45 var(--mono);opacity:.62;letter-spacing:.03em}
-.nav{display:flex;gap:6px;flex-wrap:wrap;align-items:center;
-  font:11px/1 var(--mono);padding:10px 0 0;letter-spacing:.05em}
-.nav a{text-decoration:none;opacity:.55;padding:4px 9px;border-radius:99px;
-  border:1px solid currentColor}
-.nav a:hover{opacity:1}
-.nav .gap{margin-left:auto}
 [hidden]{display:none!important}
 """
 
 
-NAV = ('<nav class="nav"><span class="seg"><a href="/desk">Desk</a><a href="/tasks">Tasks</a><a href="/canvas">Canvas</a></span>'
-       '<a class="gap" href="/views/now">Views</a></nav>')
+# The bar on a standalone page (a board): the app's own, with no tab picked.
+NAV = theme.bar()
 
 
 def daystrip_days(day):
@@ -293,10 +290,8 @@ def daystrip_days(day):
 # number in four places -- "make them all the same height" is a rule, and a
 # rule stated once cannot drift.
 CSS = """
-:root{--bg:#fbfaf8;--fg:#1c1a17;--dim:#6d675e;--line:#e2ded6;--card:#fff;
-  --accent:#3f6f4a;--warn:#b3541e;--paper:#f1ece4;--sel:#e4dccf;--tl:35%;--ph:620px;--ph2:298px}
-@media(prefers-color-scheme:dark){:root{--bg:#36383d;--fg:#e3e5e8;--dim:#b0b3b8;
-  --line:#4a4d53;--card:#3f4147;--accent:#8cc598;--warn:#e9a46e;--paper:#45474d;--sel:#55585f;--tl:74%}}
+:root{--accent:var(--ok);--tl:35%;--ph:620px;--ph2:298px}
+@media(prefers-color-scheme:dark){:root{--tl:74%}}
 body{background:var(--bg);color:var(--fg)}
 .wrap{max-width:1380px;margin:0 auto;padding:16px 22px 46px}
 .head{display:flex;align-items:baseline;gap:12px;flex-wrap:wrap;margin:14px 0 14px}
@@ -504,31 +499,8 @@ li.hid{display:none}
 .foot .chip b{color:var(--fg);font-weight:600}
 .foot .chip .tabb{padding:0 7px;font-size:12px;line-height:1.5}
 .foot .vn a{color:var(--dim)}
-/* the page's own links, as the desk's top bar */
-.nav{font:13px/1 var(--sans);letter-spacing:0;padding:6px 0 0;gap:10px}
-.nav .seg{display:flex;border:1px solid var(--line);border-radius:7px;overflow:hidden}
-.nav a{border:0;border-radius:0;padding:5px 14px;opacity:1;color:var(--dim);background:var(--card)}
-.nav .seg a + a{border-left:1px solid var(--line)}
-.nav a:hover{color:var(--fg);background:var(--paper)}
-.nav a.gap{border:1px solid var(--line);border-radius:6px;padding:4px 10px}
 .rowmeta,.del,.tick{font-family:var(--sans)}
 .rowmeta{letter-spacing:0}
-/* Sections, not cards: one surface, as the desk is, with hairlines between
-   rows and between the panels in a row. `body` outranks CARD_CSS, which loads
-   after this. */
-body .panel{background:none;border:0;border-radius:0}
-body .panel .ph{border-bottom:0;padding-bottom:6px}
-body .cols,body .cols2,body .cols3,body .cardrow{gap:0;margin-top:0;border-top:1px solid var(--line)}
-body .panel:has(> .pb > .pgcat){margin-top:0;border-top:1px solid var(--line)}
-body :is(.cols,.cols2,.cols3,.cardrow) > .panel + .panel{border-left:1px solid var(--line)}
-/* Without a card's frame, a list cut off at the rule reads as broken; a fade
-   says it scrolls. */
-body .pb:not(.fit){-webkit-mask-image:linear-gradient(to bottom,#000 calc(100% - 22px),transparent);
-  mask-image:linear-gradient(to bottom,#000 calc(100% - 22px),transparent);padding-bottom:18px}
-body .foot{margin-top:0;padding-top:14px;border-top:1px solid var(--line)}
-@media(max-width:1180px){body .cols > .panel.tasks{border-left:0;border-top:1px solid var(--line)}}
-@media(max-width:820px){body :is(.cols,.cols2,.cols3,.cardrow) > .panel + .panel{border-left:0;
-  border-top:1px solid var(--line)}}
 .closewhy button{font:12.5px/1.3 var(--sans);letter-spacing:0;padding:5px 10px;opacity:1;
   border-radius:6px;border:1px solid var(--line);background:var(--card);color:var(--fg)}
 .closewhy button:hover{border-color:var(--dim)}
@@ -984,21 +956,23 @@ def zipper_card():
             '<div class="pb">%s</div></div>' % (metrics_block() + system_panel()))
 
 
-def page(day=None):
-    """The whole page: the date, then the rows of cards the settings file names."""
+def parts(day=None):
+    """The Dashboard tab as (css, html, js): the date, then the rows of cards the
+    settings file names. `tabs/dashboard.py` puts it in the app."""
     from . import cards
     day, _t, is_today, d = _day_state(day)
     label = day_label(day)
-    body = ('<div class="wrap">%s'
+    body = ('<div class="wrap">'
             '<div class="head" data-live="head"><h1>%s</h1><span class="meta">%s</span>%s</div>'
             '%s</div>'
-            % (NAV, esc(d.strftime('%A %d %B')), esc(label),
+            % (esc(d.strftime('%A %d %B')), esc(label),
                '' if is_today else '<a class="back" href="/">back to today &rarr;</a>',
                cards.body(day)))
     state = '<script>window.__sig=%s;</script>' % json.dumps(live_sig(day))
     card_css, card_js = cards.assets()
-    return _page('Zipper', CSS + CARD_CSS + card_css, body + state,
-                 PAGE_JS + LIVE_JS + CARD_JS + card_js)
+    css = BASE_CSS + CLOSE_CSS + CSS + CARD_CSS + card_css + FLAT_CSS
+    js = TICKJS + CLOSE_JS + SCROLLJS + PAGE_JS + LIVE_JS + CARD_JS + card_js
+    return css, body + state, js
 
 
 def claude_panel():
@@ -1056,5 +1030,23 @@ def footer():
     return '<footer class="foot"><div>%s</div><div class="vn">%s</div></footer>' % (chips, links)
 
 
-
-
+FLAT_CSS = """
+/* Sections, not cards: one surface, as the desk is, with hairlines between
+   rows and between the panels in a row. Loaded after the card styles. */
+.panel{background:none;border:0;border-radius:0}
+.panel .ph{border-bottom:0;padding-bottom:6px}
+.cols,.cols2,.cols3,.cardrow{gap:0;margin-top:0;border-top:1px solid var(--line)}
+/* A row of one card is the panel itself, with no row around it. */
+.wrap > .panel,.wrap > .panel:has(> .pb > .pgcat){margin-top:0;border-top:1px solid var(--line)}
+:is(.cols,.cols2,.cols3,.cardrow) > .panel + .panel{border-left:1px solid var(--line)}
+/* Without a card's frame, a list cut off at the rule reads as broken; a fade
+   says it scrolls. */
+.pb:not(.fit){-webkit-mask-image:linear-gradient(to bottom,#000 calc(100% - 22px),transparent);
+  mask-image:linear-gradient(to bottom,#000 calc(100% - 22px),transparent);padding-bottom:18px}
+.foot{margin-top:0;padding-top:14px;border-top:1px solid var(--line)}
+/* Three columns: the fourth card takes a row of its own, under a rule. */
+@media(max-width:1180px){.cols > .panel:nth-child(4){grid-column:1/-1;border-left:0;
+  border-top:1px solid var(--line)}}
+@media(max-width:820px){:is(.cols,.cols2,.cols3,.cardrow) > .panel + .panel{border-left:0;
+  border-top:1px solid var(--line)}}
+"""

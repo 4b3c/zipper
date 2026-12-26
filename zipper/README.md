@@ -302,10 +302,35 @@ The hook's rules:
 - **Log every decision** to `Inbox/forward.log`, including "decided this was typed".
 - `discord_send` clears the typing indicator in a `finally`.
 
-### The desk
+### The app: one page, four tabs
 
-`/desk` (`zipper/web/desk.py`, page in `desk_ui.py`) is a chat view of every thread
-conversation, for the operator at a computer. It is **not a second kind of conversation**: a
+`/`, `/chats`, `/files` and `/graph` are one page (`zipper/web/shell.py`): a bar with four
+tabs, Dashboard, Chats, Files and Graph, one in front at a time. Each tab is a module in
+`zipper/web/tabs/` with `TITLE` and `render(query)` → (css, html, js). The page draws the
+tab it was asked for and fetches another from `/api/tab/<name>` the first time it is
+opened; after that it stays alive, hidden. The address follows the tab (pushState), so
+reload, bookmarks and Back work. `/desk` redirects to `/chats`.
+
+- **Styles are scoped** to the tab's section (`tabs.scope`, `#tab-<name>`): four tabs'
+  CSS share one document, and the dashboard's `.row` or `.sub` must not restyle a chat.
+  `:root`/`body` at the head of a selector become the section itself.
+- **Scripts share one global scope.** The shell's script and `tabs/common.py` (`$`, `api`,
+  `esc`, `md()`, the file renderer) load first. A tab talks to the shell only through
+  `TAB.hooks[name]` (`show(arg)`, `hide()`, `file(at)`) and `tabShow(name, arg)`; every
+  poll checks `tabOn(name)`, so a hidden tab costs nothing. The Chats shortcuts only listen
+  while Chats is in front.
+- **A path or [[link]]** clicked anywhere goes to the front tab's `file` hook: Chats opens it
+  in its peek pane, beside the conversation within the chat's width, with a draggable divider
+  (`chats.peekw` in localStorage); Files opens it; elsewhere it opens in Files.
+- **The Chats badge** in the bar counts conversations with an unseen reply that came in after
+  he last left Chats (`/api/desk/unseen?since=`), and goes in the browser tab's title.
+- **Colours** are `zipper/web/theme.py`, once, for the app and every page outside it (list
+  pages, views, boards, sign-in, the secret page), which also get its bar.
+
+### Chats
+
+The Chats tab (`zipper/web/desk.py` for the API, `tabs/chats.py` for the page) is a chat
+view of every thread conversation, for the operator at a computer. It is **not a second kind of conversation**: a
 desk message goes through `conversations.deliver(tid, text, 'desk')`, the same headless path
 as a Discord message, and a new desk conversation first opens a Discord thread to key on. No
 tmux pane is involved, so the pane/thread coupling in HISTORY.md (2026-09-17) stays gone.
@@ -316,8 +341,9 @@ tmux pane is involved, so the pane/thread coupling in HISTORY.md (2026-09-17) st
   results as they happen, and only parses complete lines.
 - **How loudly the reply goes** is the hook's call: a turn whose prompts all came from the desk
   is sent `silent` while `deskstate.present(tid)` (a heartbeat in the last 90 s; the page beats
-  every 15 s while open, in front or not), and with `ping` (mentions the server owner) once the
-  heartbeat has stopped: tab closed, laptop shut. Any
+  every 15 s while the Chats tab is the one in front, whether or not the browser window is),
+  and with `ping` (mentions the server owner) once he is gone: another tab of the app (said at
+  once, `here: false`), the page closed, the laptop shut. Any
   prompt from Discord means the phone is in hand, so it notifies as always.
 - `stop` typed at the desk stops the turn like a thread's `stop`, with silent notices.
 - **A topic** can be picked for a new conversation (`/api/desk/topics`, pills over the box).
@@ -330,13 +356,13 @@ tmux pane is involved, so the pane/thread coupling in HISTORY.md (2026-09-17) st
   record is pruned after hours; a transcript is read for as long as it exists), and
   `tests/test_desk_origin.py` builds each from its sender's template so a reworded one fails
   there. A topic conversation's opening context is a block and his message in it stays his.
-- **Blocks** (`desk_stream_ui.py`): tool calls in a row collapse into one line ("Ran 4
+- **Blocks** (`tabs/chats_stream.py`): tool calls in a row collapse into one line ("Ran 4
   commands, read 2 files"), red if any failed. A test command gets its own block, judged from
   the suite's summary line. `zipper code review` gets a review block that follows
   `/api/desk/review` (the job, plus the tester's transcript) and draws the tester working,
   live, until the verdict. The tester can be followed because `review.tester` gives it a
   `--session-id` of its own and saves it on the job (`testers`, by round) before it starts.
-  Each `Agent` call is an agent block (`desk_agents_ui.py`): description, type, starting /
+  Each `Agent` call is an agent block (`tabs/chats_agents.py`): description, type, starting /
   running / done / failed / stopped, a live count of its steps with the latest, its own
   transcript inside, and its report under the header, clipped. `/api/desk/agent`
   (`desk_agents.py`) finds the subagent's transcript in `<session>/subagents/` by agent id,
@@ -358,13 +384,13 @@ tmux pane is involved, so the pane/thread coupling in HISTORY.md (2026-09-17) st
   start, found in `/proc`, plus the schedule's last job), and through the host daemon's
   silent `containers` and `service.status` reads every container and host service. Host
   answers are cached 30 s and cut off after 4 s; without a host socket the section is absent.
-- **Files** (`zipper/web/files.py`, UI in `desk_files_ui.py`): read only, three roots (vault,
+- **Files** (`zipper/web/files.py`, the Files tab in `tabs/files.py`): read only, three roots (vault,
   this checkout, attachments), every path resolved and kept inside its root. Markdown renders
   with tables and `[[wikilinks]]`; images, PDFs, audio and video show inline. Raw bytes go out
   with `nosniff` and a sandbox CSP, and only images, PDF and media keep their type, so an
   HTML or SVG file can't run script on the dashboard's origin. `.pem`, `.key`, `.env` and
-  the like are listed, never served. A path in `code` in the chat opens in the viewer.
-- **Graph** (`zipper/web/graph.py`, `/api/desk/graph`; UI in `desk_graph_ui.py`): Obsidian's
+  the like are listed, never served. A path in `code` in the chat opens in the peek pane.
+- **Graph** (`zipper/web/graph.py`, `/api/desk/graph`; the Graph tab in `tabs/graph.py`): Obsidian's
   graph view without Obsidian. Every note is a node and every link an edge, resolved as
   Obsidian resolves them (`[[Name]]` by file name anywhere, shortest path first; `#heading`,
   `|alias` dropped; relative `.md` links too; nothing inside code). Tags, linked attachments
@@ -373,11 +399,16 @@ tmux pane is involved, so the pane/thread coupling in HISTORY.md (2026-09-17) st
   page polls with its `sig` every 20 s. The layout runs in the page (springs, Barnes-Hut
   repulsion, a centre pull, cooling to a stop); a click opens the note in Files, **Local**
   shows the open file's neighbourhood. Settings live in the browser's localStorage.
-- **The sidebar** (`desk_list.py`, UI in `desk_side_ui.py`) puts every thread on one of five
+- **The sidebar** (`desk_list.py`, UI in `tabs/chats_side.py`) puts every thread on one of seven
   shelves, top to bottom. **Pinned**, in pin order. **Working**: a turn is running (or ended
-  under 2 s ago), newest message first. **Active**: everything else, by when it last came
-  back, meaning his last message from either door, the last turn's end, or the titler marking
-  it needs-you, whichever is latest.
+  under 2 s ago), newest message first. **Unread** and **Read** hold threads whose prompt cache
+  is still warm (under `convcore.IDLE_EXPIRY`, an hour, since the last turn from either door):
+  Unread while there is a reply he has not opened or he marked it unread, tinted and bold,
+  Read once he has. Each row counts the cache down ("cache 23m", amber under ten minutes), and
+  the open conversation's header says "cache expires in ~Nm" or "cache expired", the same
+  hour the Discord thread's notice is about. **Active**: cold threads, read or not, by when
+  each last came back, meaning his last message from either door, the last turn's end, or
+  the titler marking it needs-you, whichever is latest.
   **Snoozed**: a manual snooze, or a pending `zipper later` wakeup (read from later's own jobs,
   with its note), by wake time. **Settled**: his mark-done, a scheduled turn the titler found
   quiet, or a day with nothing new (`desk_list.QUIET`, derived on read, never for an amber or

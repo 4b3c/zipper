@@ -1,13 +1,12 @@
-"""The dashboard stylesheet.
+"""The list pages' stylesheet (/tasks, /canvas, /views): the theme, then their own rules.
 
 Split out of serve.py 2026-09-07: it is a literal with no behaviour, and
 leaving it inline meant every read of the server had 190 lines of CSS in the
 middle of it.
 """
+from . import theme
 
-CSS = """
-:root{--bg:#fbfaf8;--fg:#1c1a17;--dim:#6d675e;--line:#e2ded6;--card:#fff;--accent:#8c1d40;--warn:#b3541e;--ok:#3f6f4a}
-@media(prefers-color-scheme:dark){:root{--bg:#171614;--fg:#ece8e1;--dim:#989186;--line:#2f2c28;--card:#1e1d1a;--accent:#e0708f;--warn:#e0965c;--ok:#7fb98b}}
+CSS = theme.CSS + """
 *{box-sizing:border-box}
 body{margin:0;background:var(--bg);color:var(--fg);font:15px/1.5 -apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif}
 .wrap{max-width:1180px;margin:0 auto;padding:22px 20px 60px}
@@ -15,7 +14,7 @@ h1{font-size:22px;margin:0 0 2px}
 h1 .btn{margin-top:4px}
 .sub{color:var(--dim);font-size:13px}
 .fresh{display:flex;flex-wrap:wrap;gap:6px;margin:12px 0 20px}
-.chip{border:1px solid var(--line);border-radius:99px;padding:3px 10px;font-size:12px;color:var(--dim);background:var(--card)}
+.chip{border:1px solid var(--line);border-radius:6px;padding:3px 10px;font-size:12px;color:var(--dim);background:var(--card)}
 .chip b{color:var(--fg);font-weight:600}
 .chip.stale{border-color:var(--warn);color:var(--warn)}
 .chip a{color:var(--accent);text-decoration:none;margin-left:6px}
@@ -111,7 +110,7 @@ li.has-det.open .rowdet{display:block}
 .wcol.wtoday .whead{color:var(--accent)}
 .whead b{font-weight:600}
 .wdate{font-variant-numeric:tabular-nums}
-.wn{margin-left:auto;font-size:10px;border:1px solid var(--line);border-radius:99px;
+.wn{margin-left:auto;font-size:11px;border:1px solid var(--line);border-radius:6px;
     padding:0 5px;color:var(--dim)}
 .wcol.wtoday .wn{border-color:var(--accent);color:var(--accent)}
 .wempty{padding:2px 0;opacity:.5}

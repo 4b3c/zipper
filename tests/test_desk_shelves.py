@@ -36,6 +36,14 @@ def shelves(rows, marks, jobs=None, running=(), **kw):
     return {s['key']: [r['thread_id'] for r in s['rows']] for s in out}, out
 
 
+def shelf(out, key):
+    return next(s['rows'] for s in out if s['key'] == key)
+
+
+# Older than the prompt cache: a thread this cold is on Active, not Unread or Read.
+COLD = NOW - desk_list.convcore.IDLE_EXPIRY - 600
+
+
 class Shelves(unittest.TestCase):
     def test_each_thread_lands_on_one_shelf(self):
         marks = {'p': {'pinned_at': NOW - 50},
@@ -43,9 +51,9 @@ class Shelves(unittest.TestCase):
                  's': {'settled_at': NOW - 100},
                  'z': {'snoozed_until': NOW + 3600},
                  'a': {}}
-        got, _ = shelves([row(t, NOW - 1000) for t in 'pwsza'], marks, running={'w'})
-        self.assertEqual(got, {'pinned': ['p'], 'working': ['w'], 'active': ['a'],
-                               'snoozed': ['z'], 'settled': ['s']})
+        got, _ = shelves([row(t, COLD) for t in 'pwsza'], marks, running={'w'})
+        self.assertEqual(got, {'pinned': ['p'], 'working': ['w'], 'unread': [], 'read': [],
+                               'active': ['a'], 'snoozed': ['z'], 'settled': ['s']})
 
     def test_a_quiet_day_settles(self):
         old = NOW - desk_list.QUIET - 60
@@ -89,36 +97,57 @@ class Shelves(unittest.TestCase):
         self.assertEqual(got['working'], ['w2', 'w1'])
         self.assertEqual(got['settled'], ['s2', 's1'])
         self.assertEqual(got['snoozed'], ['z2', 'z1'])
-        self.assertEqual(got['active'], ['a2', 'a1'])
+        # Both warm, neither seen: Unread, newest return first.
+        self.assertEqual(got['unread'], ['a2', 'a1'])
 
-    def test_background_work_keeps_a_thread_on_active(self):
+    def test_background_work_keeps_a_thread_off_settled(self):
         # A review or a watched command outranks settled and a `later` job; his
         # own timed snooze, a pin and a running turn outrank it.
         def bg(t):
-            return dict(row(t, NOW - 100), background='reviewing PR #1')
+            return dict(row(t, COLD), background='reviewing PR #1')
         marks = {'s': {'settled_at': NOW - 10}, 'z': {'snoozed_until': NOW + 600},
                  'p': {'pinned_at': NOW - 5}, 'w': {}, 'j': {}}
         jobs = {'j': {'due': None, 'note': '', 'after': 'sleep 99'}}
         got, out = shelves([bg(t) for t in 'szpwj'], marks, jobs, running={'w'})
         self.assertEqual(sorted(got['active']), ['j', 's'])
         self.assertEqual((got['snoozed'], got['pinned'], got['working']), (['z'], ['p'], ['w']))
-        a = {r['thread_id']: r for r in out[2]['rows']}
+        a = {r['thread_id']: r for r in shelf(out, 'active')}
         self.assertEqual(a['s']['background'], 'reviewing PR #1')
         self.assertFalse(a['s']['dim'])
 
+    def test_warm_threads_are_unread_until_opened_then_read(self):
+        # A reply in the last hour: Unread until he opens it, Read after, both
+        # carrying when the cache expires; an hour on, Active either way.
+        marks = {'u': {'turn_end': NOW - 300, 'last_viewed': NOW - 900},
+                 'r': {'turn_end': NOW - 300, 'last_viewed': NOW - 60},
+                 'm': {'turn_end': NOW - 300, 'last_viewed': NOW - 60, 'unread': True},
+                 'cu': {'turn_end': COLD, 'last_viewed': COLD - 60},
+                 'cr': {'turn_end': COLD, 'last_viewed': NOW - 60}}
+        got, out = shelves([row(t) for t in marks], marks)
+        self.assertEqual((sorted(got['unread']), got['read'], sorted(got['active'])),
+                         (['m', 'u'], ['r'], ['cr', 'cu']))
+        rows = {r['thread_id']: r for s in out for r in s['rows']}
+        self.assertEqual(rows['u']['expires'], NOW - 300 + desk_list.convcore.IDLE_EXPIRY)
+        self.assertEqual(rows['cu']['expires'], 0)
+
+    def test_the_cache_counts_from_the_last_turn_either_door(self):
+        # A Discord turn moves the registry's `last`, not the desk's turn_end.
+        got, _ = shelves([row('d', NOW - 120)], {'d': {'turn_end': COLD, 'last_viewed': NOW - 60}})
+        self.assertEqual(got['read'], ['d'])
+
     def test_threads_without_marks_sort_by_the_registry(self):
-        got, _ = shelves([row('old', NOW - 9000), row('new', NOW - 60)], {})
+        got, _ = shelves([row('old', COLD - 9000), row('new', COLD)], {})
         self.assertEqual(got['active'], ['new', 'old'])
 
     def test_grace_keeps_a_just_finished_turn_on_working(self):
         got, _ = shelves([row('t')], {'t': {'turn_end': NOW - 1}})
         self.assertEqual(got['working'], ['t'])
         got, _ = shelves([row('t')], {'t': {'turn_end': NOW - 5}})
-        self.assertEqual(got['active'], ['t'])
+        self.assertEqual(got['unread'], ['t'])
 
     def test_paging_counts_everything(self):
         marks = {'s%02d' % i: {'settled_at': NOW - i} for i in range(25)}
-        rows = [row(t) for t in marks] + [row('a%02d' % i, NOW - i) for i in range(50)]
+        rows = [row(t) for t in marks] + [row('a%02d' % i, COLD - i) for i in range(50)]
         got, out = shelves(rows, marks, active=40, settled=10)
         totals = {s['key']: s['total'] for s in out}
         self.assertEqual((len(got['settled']), totals['settled']), (10, 25))
@@ -130,7 +159,7 @@ class Shelves(unittest.TestCase):
                 'u': {'due': None, 'note': 'after ci', 'after': 'gh run watch'}}
         got, out = shelves([row('t'), row('u')], {}, jobs)
         self.assertEqual(got['snoozed'], ['t', 'u'])
-        r = out[3]['rows'][0]
+        r = shelf(out, 'snoozed')[0]
         self.assertEqual((r['wake'], r['note']), (NOW + 600, 'check the build'))
 
     def test_wakeups_are_read_from_later_jobs(self):
@@ -165,9 +194,9 @@ class Dots(unittest.TestCase):
         self.assertEqual(self.dot({'failed': 'boom'}, running={'t'})['failed'], '')
 
     def test_an_expired_snooze_returns_with_the_unseen_dot_on_top(self):
-        _, out = shelves([row('t', NOW - 9000), row('b', NOW - 600)],
+        _, out = shelves([row('t', NOW - 9000), row('b', COLD)],
                          {'t': {'snoozed_until': NOW - 60, 'last_viewed': NOW - 7200}})
-        active = out[2]['rows']
+        active = shelf(out, 'active')
         self.assertEqual([r['thread_id'] for r in active], ['t', 'b'])
         self.assertTrue(active[0]['unseen'])
 

@@ -5,8 +5,8 @@ them and sends his choices back (`/api/desk/mark`). Snooze times are computed
 here, in the browser's timezone, and sent as an absolute timestamp, because the
 browser is where his clock is.
 
-Loaded before the chat script, so it only declares: `S`, `$` and `api` belong to
-the chat script and are read at call time, never at load.
+Loaded before the chat script, so it only declares: `S` and `PEEK` belong to the
+chat script and are read at call time, never at load; `$` and `api` are `common.py`'s.
 """
 
 SIDE_CSS = r"""
@@ -21,6 +21,13 @@ SIDE_CSS = r"""
 .conv .t{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-size:14px}
 .conv .m{font-size:12px;color:var(--dim);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .conv.dim .t{opacity:.72}
+/* Unread: a reply he has not opened, while its cache is warm. A tint, not a bar. */
+.conv.unread{background:color-mix(in srgb,var(--ok) 11%,transparent)}
+.conv.unread .t{font-weight:600}
+.conv.unread:hover{background:color-mix(in srgb,var(--ok) 17%,transparent)}
+.conv .ttl{white-space:pre}
+.conv.unread + .conv.unread{margin-top:2px}
+.conv .ttl.soon{color:var(--warn)}
 .conv .sdot{width:7px;height:7px;border-radius:50%;flex:none;margin-top:8px}
 .sdot.working{background:var(--dim);animation:pulse 1.4s ease-in-out infinite}
 .sdot.unseen{background:var(--ok)}
@@ -80,6 +87,9 @@ function shortWhen(ts){
   return d.toLocaleDateString(undefined, {weekday: 'short', month: 'short', day: 'numeric'}) + ' ' + hm;
 }
 
+// Minutes of warm cache left, or null when it has expired.
+function cacheLeft(c){ return c && c.expires > SIDE.now ? Math.max(1, Math.ceil((c.expires - SIDE.now) / 60)) : null; }
+
 function rowHtml(c){
   const bg = !c.working && c.background;
   const dot = c.needs ? 'needs' : c.failed ? 'failed' : c.working ? 'working' : c.unseen ? 'unseen' : bg ? 'bg' : '';
@@ -88,10 +98,16 @@ function rowHtml(c){
   if (c.shelf === 'snoozed') m = (c.wake ? (c.note || c.after ? 'wakeup ' : 'wakes ') + shortWhen(c.wake) : 'wakeup after a command') + (c.note ? ' · ' + c.note : '');
   else if (c.shelf === 'settled') m = 'settled ' + ago(SIDE.now - c.at);
   else if (bg) m = c.background + (c.desk ? ' · desk' : '');
-  else m = (c.working ? 'working' : c.failed ? 'failed · ' + ago(SIDE.now - c.at) : ago(SIDE.now - c.at)) + (c.desk ? ' · desk' : '') + (c.tokens ? ' · ' + Math.round(c.tokens / 1000) + 'k' : '');
-  const cls = 'conv' + (c.thread_id === S.tid ? ' on' : '') + (c.dim ? ' dim' : '') + (SIDE.menu === c.thread_id ? ' menu' : '');
+  else m = (c.working ? 'working' : c.failed ? 'failed · ' + ago(SIDE.now - c.at) : ago(SIDE.now - c.at));
+  // The prompt cache, counting down while it is warm: the same hour the Discord
+  // thread's "cache expires in ~5m" notice is about. Second on the line, so the
+  // ellipsis takes the desk mark and the size first.
+  const left = cacheLeft(c), ttl = left == null || c.working || bg || c.shelf === 'snoozed' || c.shelf === 'settled' ? ''
+    : '<span class="ttl' + (left <= 10 ? ' soon' : '') + '" title="Prompt cache expires in ' + left + ' min; after that a reply re-reads the whole conversation"> · cache ' + left + 'm</span>';
+  const tail = c.shelf === 'snoozed' || c.shelf === 'settled' || bg ? '' : (c.desk ? ' · desk' : '') + (c.tokens ? ' · ' + Math.round(c.tokens / 1000) + 'k' : '');
+  const cls = 'conv' + (c.thread_id === S.tid ? ' on' : '') + (c.shelf === 'unread' ? ' unread' : '') + (c.dim ? ' dim' : '') + (SIDE.menu === c.thread_id ? ' menu' : '');
   return `<a class="${cls}" href="#${esc(c.thread_id)}" data-t="${esc(c.thread_id)}"><span class="sdot ${dot}" title="${esc(tip)}"></span>
-     <div class="body"><div class="t">${esc(c.title)}</div><div class="m">${esc(m)}</div></div>
+     <div class="body"><div class="t">${esc(c.title)}</div><div class="m">${esc(m)}${ttl}${esc(tail)}</div></div>
      <button class="act done" data-do="${c.settled ? 'unsettle' : 'settle'}" title="${c.settled ? 'Unsettle (e)' : 'Settle (e)'}" tabindex="-1">${c.settled ? '↺' : '✓'}</button>
      <button class="act" title="Actions (right-click)" tabindex="-1">⋯</button></a>`;
 }
@@ -123,13 +139,16 @@ async function loadList(){
   if (st.querySelector('.rows')) st.querySelector('.rows').scrollTop = keep;
   const cur = SIDE.rows[S.tid];
   $('#top .title').textContent = cur ? cur.title : (S.tid ? 'conversation' : 'New conversation');
+  const left = cacheLeft(cur), ce = $('#top .cache');
+  ce.textContent = !S.tid || !cur || cur.working ? '' : left != null ? 'cache expires in ~' + left + 'm' : 'cache expired';
+  ce.classList.toggle('soon', left != null && left <= 10);
 }
 
 // He has this thread in front of him: open, and the tab visible. A thread he
 // just marked unread is held until he opens one again, or the next beat would
 // mark it read under him.
 function seenNow(){
-  if (S.tid && S.tid !== SIDE.hold && document.visibilityState === 'visible')
+  if (S.tid && S.tid !== SIDE.hold && tabOn('chats'))
     api('/api/desk/presence', {thread_id: S.tid, here: true, seen: true});
 }
 
@@ -161,7 +180,7 @@ function openMenu(tid, x, y){
   const lab = document.createElement('div'); lab.className = 'lab'; lab.textContent = 'Snooze until'; m.appendChild(lab);
   presets().forEach(([l, t], i) => m.appendChild(b(l, String(i + 1), () => act(tid, 'snooze', t))));
   if (c.snoozed) m.appendChild(b('Unsnooze', '0', () => act(tid, 'unsnooze')));
-  document.body.appendChild(m);
+  $('#tab-chats').appendChild(m);
   const r = m.getBoundingClientRect();
   m.style.left = Math.max(4, Math.min(x, innerWidth - r.width - 8)) + 'px';
   m.style.top = Math.max(4, Math.min(y, innerHeight - r.height - 8)) + 'px';
@@ -196,7 +215,7 @@ function toast(text, canUndo){
   $('#toast')?.remove(); clearTimeout(SIDE.toastT);
   const t = document.createElement('div'); t.id = 'toast'; t.textContent = text;
   if (canUndo) { const u = document.createElement('button'); u.textContent = 'Undo'; u.onclick = undo; t.appendChild(u); }
-  document.body.appendChild(t);
+  $('#tab-chats').appendChild(t);
   SIDE.toastT = setTimeout(() => t.remove(), 6000);
 }
 
@@ -210,7 +229,7 @@ function help(){
   o.innerHTML = '<div class="box"><h3>Shortcuts</h3>' + KEYS.map(([k, w]) => '<div><span>' + esc(w) + '</span><kbd>' + esc(k) + '</kbd></div>').join('')
     + '<p>Esc leaves the message box. While typing, add Alt+Shift: Alt+Shift+E, P, S, U, Z. Alt+↑/↓ work everywhere. Right-click a conversation for the same menu.</p></div>';
   o.onclick = () => o.remove();
-  document.body.appendChild(o);
+  $('#tab-chats').appendChild(o);
 }
 
 function step(dir){
@@ -237,10 +256,12 @@ function sideKey(k){
 }
 
 document.addEventListener('keydown', e => {
+  if (TAB.cur !== 'chats') return;      // the shortcuts belong to this tab
   const typing = !!(e.target.closest && e.target.closest('textarea,input,select,[contenteditable]'));
   if (e.key === 'Escape') {
     // Esc in the message box hands the keyboard to the shortcuts.
     if (!SIDE.menu && !$('#keys') && typing) e.target.blur();
+    else if (!SIDE.menu && !$('#keys') && PEEK.d) unpeek();
     closeMenu(); $('#keys')?.remove(); return;
   }
   if (e.altKey && !e.ctrlKey && !e.metaKey && !e.shiftKey && (e.key === 'ArrowDown' || e.key === 'ArrowUp')) {

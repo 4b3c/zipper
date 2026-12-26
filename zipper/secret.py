@@ -30,9 +30,7 @@ NAME_OK = set('ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789_')
 
 PAGE = """<!doctype html><meta charset="utf-8"><meta name="viewport" content="width=device-width">
 <title>zipper: %(name)s</title>
-<style>body{font:16px system-ui;max-width:32em;margin:4em auto;padding:0 1em;color:#222}
-input{font:inherit;width:100%%;padding:.5em;box-sizing:border-box}
-button{font:inherit;margin-top:1em;padding:.5em 1.2em}.s{color:#666;font-size:.9em}</style>
+<style>%(css)s</style>
 <h2>%(name)s</h2>
 <p>Paste the value. It is written to this zipper's <code>.env</code> and never shown to Claude.</p>
 <form method="post"><input type="password" name="value" autofocus autocomplete="off">
@@ -40,8 +38,18 @@ button{font:inherit;margin-top:1em;padding:.5em 1.2em}.s{color:#666;font-size:.9
 <p class="s">This page works once and closes in ten minutes.</p>"""
 
 DONE = """<!doctype html><meta charset="utf-8"><title>saved</title>
-<style>body{font:16px system-ui;max-width:32em;margin:4em auto;padding:0 1em}</style>
+<style>%(css)s</style>
 <h2>Saved %(name)s.</h2><p>You can close this tab and tell Claude it's done.</p>"""
+
+
+# The app's palette, so this page looks like the rest of Zipper.
+from .web import theme
+_CSS = theme.PALETTE + theme.BASE + (
+    'body{max-width:32em;margin:4em auto;padding:0 1em}'
+    'input{font:inherit;width:100%;padding:.5em .7em;color:var(--fg);background:var(--card);'
+    'border:1px solid var(--line);border-radius:6px}input:focus{outline:none;border-color:var(--dim)}'
+    'button{margin-top:1em;padding:.45em 1.2em}.s{color:var(--dim);font-size:.9em}'
+    'code{font:14px var(--mono)}')
 
 
 def valid_name(name):
@@ -69,7 +77,7 @@ def serve(name, host, port, token, lifetime=LIFETIME):
         def do_GET(self):
             if self.path != '/' + token or saved.is_set():
                 return self._send(404, 'gone')
-            self._send(200, PAGE % {'name': html.escape(name)})
+            self._send(200, PAGE % {'name': html.escape(name), 'css': _CSS})
 
         def do_POST(self):
             if self.path != '/' + token or saved.is_set():
@@ -77,14 +85,14 @@ def serve(name, host, port, token, lifetime=LIFETIME):
             n = int(self.headers.get('Content-Length') or 0)
             value = parse_qs(self.rfile.read(n).decode('utf-8')).get('value', [''])[0].strip()
             if not value:
-                return self._send(200, PAGE % {'name': html.escape(name)})
+                return self._send(200, PAGE % {'name': html.escape(name), 'css': _CSS})
             try:
                 env_set(name, value)
             except ValueError:
                 # A line break or control character: it would write a second line.
-                return self._send(200, PAGE % {'name': html.escape(name)})
+                return self._send(200, PAGE % {'name': html.escape(name), 'css': _CSS})
             saved.set()
-            self._send(200, DONE % {'name': html.escape(name)})
+            self._send(200, DONE % {'name': html.escape(name), 'css': _CSS})
 
     srv = HTTPServer((host, port), H)
     srv.timeout = 1

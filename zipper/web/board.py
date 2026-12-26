@@ -16,7 +16,7 @@ def page(key):
     p = cards.page_of(key)
     if p is None:
         return None
-    body = ('<div class="wrap">%s'
+    body = ('%s<div class="wrap">'
             '<div class="head"><h1>%s</h1><span class="meta">%s</span>'
             '<a class="back" href="/">&larr; dashboard</a></div>%s</div>'
             % (NAV, esc(p['title']), esc(p['about']), cards.body(None, key)))

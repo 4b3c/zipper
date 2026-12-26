@@ -12,7 +12,7 @@ from .conv import (PASTE_DIR, TTYD, _prune_pastes, _queue_prompt, close_conversa
                    conversation_rows,
                    current_conversation, new_conversation, newest_buffer,
                    open_conversation, start_session)
-from . import extapi, desk
+from . import extapi, desk, shell
 from .data import close_task, delete_task, toggle_done, week_worklist, worklist_at
 from .live import live_sig
 from .feed import (SUBS, SUBS_LOCK, do_refresh, emit_diff, feed_load, feed_mark,
@@ -180,17 +180,11 @@ class Handler(BaseHTTPRequestHandler):
             return
         if self._login_get():
             return
-        if desk.get(self):              # /desk and /api/desk/* (zipper/web/desk.py)
+        if shell.get(self):             # the app: /, /chats, /files, /graph (zipper/web/shell.py)
             return
-        if self.path == '/' or self.path.startswith('/?'):
-            # The front page. `?day=` selects which day the schedule draws;
-            # anything else is ignored rather than guessed at.
-            q = urllib.parse.parse_qs(urllib.parse.urlparse(self.path).query)
-            day = (q.get('day') or [''])[0]
-            if not re.match(r'^\d{4}-\d{2}-\d{2}$', day or ''):
-                day = None
-            self._send(200, home.page(day))
-        elif self.path == '/events':
+        if desk.get(self):              # /api/desk/* (zipper/web/desk.py)
+            return
+        if self.path == '/events':
             self._events()
         elif self.path.split('?')[0] == '/api/tmuxbuffer':
             # Claude Code does its own mouse selection -- that is why xterm sees

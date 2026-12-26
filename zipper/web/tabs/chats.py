@@ -1,45 +1,45 @@
-"""The desk page: markup, style and the chat script. Behaviour lives in `desk.py`.
+"""The Chats tab: every Discord-thread conversation, live. Behaviour lives in `desk.py`.
 
-The file browser and viewer are in `desk_files_ui.py`; the markdown renderer both
-use is `MD` here. Plain JS with no build step, like the rest of the dashboard.
-Text from a transcript or a file is never put on the page as HTML: `md()` escapes
-first and then adds the few marks it understands.
+The sidebar is `chats_side.py`, the blocks a transcript is drawn as are
+`chats_stream.py` (and `chats_agents.py` for subagents), the empty page's status
+panel is `desk_stats.py`. A path or [[link]] clicked in a message opens in the
+peek pane, beside the conversation and inside the chat's own width, with a
+divider to drag; **Files** there opens it in the Files tab. Helpers (`$`, `api`,
+`md`, the file renderer) are `common.py`'s.
+
+He is present for a thread while this tab is in front and the thread is open:
+the heartbeat runs only then, and leaving the tab says so at once, so a reply
+that lands while he is on another tab pings his phone (`deskstate.py`).
 """
-from .desk_files_ui import FILES_CSS, FILES_JS
-from .desk_stream_ui import STREAM_CSS, STREAM_JS
-from .desk_stats import CSS as STATS_CSS
-from .desk_side_ui import SIDE_CSS, SIDE_JS
-from .desk_graph_ui import GRAPH_CSS, GRAPH_JS
+from .chats_stream import STREAM_CSS, STREAM_JS
+from ..desk_stats import CSS as STATS_CSS
+from .chats_side import SIDE_CSS, SIDE_JS
 
 CSS = r"""
-:root{--bg:#fbfaf8;--fg:#1c1a17;--dim:#6d675e;--line:#e2ded6;--card:#fff;--accent:#8c1d40;--warn:#b3541e;--ok:#3f6f4a;--me:#f1ece4;--sel:#e4dccf}
-@media(prefers-color-scheme:dark){:root{--bg:#36383d;--fg:#e3e5e8;--dim:#b0b3b8;--line:#4a4d53;--card:#3f4147;--accent:#e98aa4;--warn:#e9a46e;--ok:#8cc598;--me:#45474d;--sel:#55585f}}
-*{box-sizing:border-box}
-html,body{height:100%;margin:0}
-body{background:var(--bg);color:var(--fg);font:16px/1.5 -apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;display:flex;flex-direction:column}
+body{display:flex;font-size:16px;min-height:0}
 a{color:var(--accent)}
-button{font:inherit;color:var(--fg);background:var(--card);border:1px solid var(--line);border-radius:6px;padding:4px 10px;cursor:pointer}
-button:hover{border-color:var(--dim)}
-#bar{display:flex;align-items:center;gap:10px;padding:6px 12px;border-bottom:1px solid var(--line);flex:none}
-#bar a.home{color:var(--dim);text-decoration:none;font-size:13px}
-#bar b{margin-right:6px}
-.toggles{display:flex;border:1px solid var(--line);border-radius:7px;overflow:hidden}
-.toggles button{border:0;border-radius:0;background:none;color:var(--dim);padding:3px 14px;font-size:13px}
-.toggles button + button{border-left:1px solid var(--line)}
-.toggles button.on{background:var(--sel);color:var(--fg);font-weight:600}
-#panes{flex:1;display:flex;min-height:0}
-.pane{flex:1 1 0;display:flex;min-width:0;min-height:0}
-body.c.f #files,body.c.g #graph,body.f.g #graph{border-left:1px solid var(--line)}
-body:not(.c) #chats,body:not(.f) #files,body:not(.g) #graph{display:none}
-#side,#fside{width:240px;flex:none;border-right:1px solid var(--line);display:flex;flex-direction:column;min-height:0}
+#side{width:240px;flex:none;border-right:1px solid var(--line);display:flex;flex-direction:column;min-height:0}
 .shead{display:flex;align-items:center;gap:8px;padding:10px 12px 4px;min-height:40px}
 .shead b{flex:1;font-size:13px;color:var(--dim);text-transform:uppercase;letter-spacing:.06em}
 .shead button{padding:2px 10px;font-size:13px}
-#list,#tree{overflow-y:auto;flex:1;padding:0 6px 12px}
+#list{overflow-y:auto;flex:1;padding:0 6px 12px}
+#chatwrap{flex:1;display:flex;min-width:0;min-height:0}
+/* The peek pane: a file beside the conversation, sharing the chat's width. */
+#peekbar{flex:none;width:9px;margin:0 -4px;cursor:col-resize;position:relative;z-index:2;touch-action:none}
+#peekbar:before{content:'';position:absolute;left:4px;top:0;bottom:0;width:1px;background:var(--line)}
+#peekbar:hover:before,#peekbar.drag:before{background:var(--dim);width:3px;left:3px}
+#peek{flex:none;width:50%;min-width:220px;max-width:calc(100% - 300px);display:flex;flex-direction:column;min-height:0}
+#chatwrap.drag{user-select:none}
+#chatwrap.drag iframe{pointer-events:none}
+#chatwrap:not(.peeking) #peekbar,#chatwrap:not(.peeking) #peek{display:none}
+@media(max-width:760px){#chatwrap.peeking #main{display:none}#chatwrap.peeking #peek{width:100%;max-width:none}
+  #peekbar{display:none!important}}
 #main{flex:1;display:flex;flex-direction:column;min-width:0;min-height:0}
 #top{padding:10px 18px;border-bottom:1px solid var(--line);display:flex;gap:10px;align-items:center;min-height:46px}
 #top .title{flex:1;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 #top .state{font-size:13px;color:var(--dim)}
+#top .cache{font-size:13px;color:var(--dim);white-space:nowrap}
+#top .cache.soon{color:var(--warn)}
 #log{flex:1;overflow-y:auto;padding:16px 18px 24px;overflow-anchor:none}
 #log .inner{max-width:860px;margin:0 auto}
 .msg{margin:14px 0}
@@ -101,92 +101,10 @@ code.path{cursor:pointer;text-decoration:underline dotted var(--dim)}
 #compose.drop #box{border-color:var(--accent);border-style:dashed}
 .empty{color:var(--dim);text-align:center;margin-top:12vh}
 #menu{display:none}
-@media(max-width:760px){#side{display:none}body.lists #side{display:flex;width:100%}body.lists #main{display:none}#menu{display:inline-block}}
-"""
-
-MD = r"""
-function esc(s){return String(s).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));}
-
-// Markdown, small: fences, inline marks, headings, lists and tasks, tables,
-// quotes, rules, links, [[wikilinks]], and images relative to `opt.base` (a
-// file's folder).
-//
-// **No rule ever sees another rule's output.** The text is escaped first, and
-// every element a rule builds is swapped for a placeholder token at once, so a
-// later rule cannot find a URL inside an attribute an earlier one wrote and
-// split it open (a note's image alt text became an onerror handler that way).
-// An attribute value must come from plain escaped text: a capture holding a
-// token is refused, and NUL, the token marker, is stripped from the input.
-// Only http(s) URLs become links or remote images.
-function md(src, opt){
-  opt = opt || {};
-  const raw = (root, path) => '/api/files/raw?root=' + encodeURIComponent(root) + '&path=' + encodeURIComponent(path);
-  const join = (dir, rel) => { const out = []; (dir ? dir.split('/') : []).concat(rel.split('/')).forEach(p => { if (p === '..') out.pop(); else if (p && p !== '.') out.push(p); }); return out.join('/'); };
-  const unesc = t => t.replace(/&amp;/g, '&').replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&quot;/g, '"').replace(/&#39;/g, "'");
-  const inl = t => {
-    const toks = [];
-    const put = h => '\u0000' + (toks.push(h) - 1) + '\u0000';
-    const clean = v => !/\u0000/.test(v);
-    let s = esc(String(t).replace(/\u0000/g, ''));
-    s = s.replace(/`([^`\u0000]+)`/g, (m, c) => put(/^(~?\/|[\w.-]+\/)[^\s]*\.\w{1,6}(:\d+)?$|^\/[\w./ -]+$/.test(c)
-          ? '<code class="path" data-p="' + c + '">' + c + '</code>' : '<code>' + c + '</code>'));
-    s = s.replace(/!\[\[([^\]|\u0000]+)(\|[^\]\u0000]*)?\]\]/g, (m, n) => put('<a class="wiki" data-wiki="' + n + '">' + n + '</a>'));
-    s = s.replace(/!\[([^\]]*)\]\(([^)\s\u0000]+)\)/g, (m, alt, u) => {
-      if (!clean(alt)) return m;
-      if (/^https?:\/\//.test(u)) return put('<img src="' + u + '" alt="' + alt + '">');
-      if (opt.root && !/^[a-z]+:/i.test(u)) return put('<img src="' + esc(raw(opt.root, join(opt.base || '', unesc(u)))) + '" alt="' + alt + '">');
-      return m;
-    });
-    s = s.replace(/\[\[([^\]|\u0000]+)\|([^\]]+)\]\]/g, (m, n, label) => put('<a class="wiki" data-wiki="' + n + '">' + label + '</a>'));
-    s = s.replace(/\[\[([^\]\u0000]+)\]\]/g, (m, n) => put('<a class="wiki" data-wiki="' + n + '">' + n + '</a>'));
-    s = s.replace(/\[([^\]]+)\]\((https?:\/\/[^)\s\u0000]+)\)/g, (m, label, u) => put('<a href="' + u + '" target="_blank" rel="noopener">' + label + '</a>'));
-    s = s.replace(/(^|[\s(])(https?:\/\/[^\s<)\u0000]+)/g, (m, pre, u) => pre + put('<a href="' + u + '" target="_blank" rel="noopener">' + u + '</a>'));
-    s = s.replace(/\*\*([^*]+)\*\*/g, '<b>$1</b>').replace(/(^|[^*\w])\*([^*\s][^*]*)\*/g, '$1<i>$2</i>');
-    // Restore innermost-last: a link's label may hold an earlier token (`code` in a link).
-    for (let n = 0; n < 4 && /\u0000/.test(s); n++) s = s.replace(/\u0000(\d+)\u0000/g, (m, i) => toks[+i]);
-    return s.replace(/\u0000/g, '');
-  };
-  const cells = l => l.trim().replace(/^\||\|$/g, '').split('|').map(c => c.trim());
-  const out = []; const parts = String(src).split(/^```[^\n]*\n?/m);
-  parts.forEach((chunk, i) => {
-    if (i % 2) { out.push('<pre><code>' + esc(chunk.replace(/\n$/, '')) + '</code></pre>'); return; }
-    // Lines are joined the way markdown joins them: a hard-wrapped paragraph is
-    // one paragraph, and a wrapped bullet one bullet. A task's indented lines
-    // are its description (the vault's task format), so they stay lines.
-    let html = '', list = '', para = [], li = null;
-    const flushP = () => { if (para.length) { html += '<p>' + inl(para.join(' ')) + '</p>'; para = []; } };
-    const flushLi = () => { if (li) { html += li.open + inl(li.text.join(' ')) + li.sub.map(x => '<div class="sub">' + inl(x) + '</div>').join('') + '</li>'; li = null; } };
-    const close = () => { flushP(); flushLi(); if (list) { html += '</' + list + '>'; list = ''; } };
-    const item = (t, open, text, task) => { flushP(); flushLi(); if (list !== t) { if (list) html += '</' + list + '>'; html += '<' + t + '>'; list = t; } li = {open, text: [text], sub: [], task}; };
-    const lines = chunk.split('\n');
-    for (let k = 0; k < lines.length; k++) {
-      const line = lines[k]; let m;
-      if (/^\s*\|.*\|\s*$/.test(line) && /^\s*\|?[\s:|-]+\|?\s*$/.test(lines[k + 1] || '') && (lines[k + 1] || '').includes('-')) {
-        close(); html += '<table><tr>' + cells(line).map(c => '<th>' + inl(c) + '</th>').join('') + '</tr>';
-        k += 2;
-        while (k < lines.length && /^\s*\|/.test(lines[k])) { html += '<tr>' + cells(lines[k]).map(c => '<td>' + inl(c) + '</td>').join('') + '</tr>'; k++; }
-        k--; html += '</table>'; continue;
-      }
-      const pad = n => n ? ' style="margin-left:' + Math.min(n, 12) * 6 + 'px"' : '';
-      if ((m = line.match(/^(#{1,6})\s+(.*)/))) { close(); const n = Math.min(m[1].length, 4); html += '<h' + n + '>' + inl(m[2]) + '</h' + n + '>'; }
-      else if (/^\s*(-{3,}|\*{3,}|_{3,})\s*$/.test(line)) { close(); html += '<hr>'; }
-      else if ((m = line.match(/^>\s?(.*)/))) { close(); html += '<blockquote>' + inl(m[1]) + '</blockquote>'; }
-      else if ((m = line.match(/^(\s*)[-*]\s+\[([ xX])\]\s+(.*)/))) item('ul', '<li class="task"' + pad(m[1].length) + '>' + (m[2] === ' ' ? '☐ ' : '☑ '), m[3], true);
-      else if ((m = line.match(/^(\s*)[-*+]\s+(.*)/))) item('ul', '<li' + pad(m[1].length) + '>', m[2], false);
-      else if ((m = line.match(/^(\s*)\d+[.)]\s+(.*)/))) item('ol', '<li' + pad(m[1].length) + '>', m[2], false);
-      else if (!line.trim()) { flushP(); flushLi(); }
-      else if (li && /^\s{2,}\S/.test(line)) { if (li.task) li.sub.push(line.trim()); else li.text.push(line.trim()); }
-      else if (li && !list) { para.push(line.trim()); }
-      else { if (list) close(); para.push(line.trim()); }
-    }
-    close(); out.push(html);
-  });
-  return out.join('');
-}
+@media(max-width:760px){#side{display:none}body.lists #side{display:flex;width:100%}body.lists #chatwrap{display:none}#menu{display:inline-block}}
 """
 
 JS = r"""
-const $ = s => document.querySelector(s);
 const S = {stream: null, sendErr: '', tid: '', offset: -1, tools: {}, pending: [], running: false, busy: false, atts: [], waiting: 0, topic: ''};
 
 // Busy: a turn is running, or he sent a message whose turn has not been seen
@@ -247,14 +165,6 @@ function status(running, on){
   $('#status .inner').innerHTML = rows.map(([c, who, what]) =>
     '<div class="row ' + c + '"><i class="dot"></i><b>' + esc(who) + '</b><span title="' + esc(what) + '">' + esc(what) + '</span></div>').join('');
 }
-
-async function api(path, body){
-  const r = await fetch(path, body ? {method:'POST', headers:{'Content-Type':'application/json'}, body: JSON.stringify(body)} : {});
-  if (r.status === 401 || r.redirected) { location.href = '/login?next=/desk'; return {}; }
-  return r.json();
-}
-
-function ago(s){ if (s == null) return ''; if (s < 90) return 'now'; if (s < 5400) return Math.round(s/60)+'m'; if (s < 172800) return Math.round(s/3600)+'h'; return Math.round(s/86400)+'d'; }
 
 function atBottom(){ const l = $('#log'); return l.scrollHeight - l.scrollTop - l.clientHeight < 80; }
 
@@ -341,7 +251,7 @@ function openConv(tid){
   if (S.draftFor !== (tid || '')) loadDraft(tid);
   S.tid = tid; S.sendErr = ''; S.offset = -1; S.start = null; S.tools = {}; S.pending = []; S.waiting = 0; S.waitEl = null; REVIEWS.length = 0;
   if (S.stream) S.stream.group = null;
-  document.body.classList.remove('lists');
+  CHATS.classList.remove('lists');
   $('#log .inner').innerHTML = tid ? '' : '<div class="empty">A new conversation opens its Discord thread silently when you send.<div id="stats"></div></div>';
   if (!tid) stats();
   topicPicker();
@@ -359,7 +269,7 @@ async function stats(){
   const el = $('#stats'); if (!el || S.tid) return;
   try { const d = await (await fetch('/api/desk/stats')).json(); if ($('#stats') === el) el.innerHTML = d.html || ''; } catch (e) {}
 }
-setInterval(() => { if (document.visibilityState === 'visible' && !S.tid) stats(); }, 30000);
+setInterval(() => { if (tabOn('chats') && !S.tid) stats(); }, 30000);
 
 // ---- topic: a new conversation can open in a topic's channel, with its context
 // (desk.py `send`). Only offered before the first message; after that the
@@ -462,61 +372,103 @@ async function sendNow(){
 
 function grow(){ const b = $('#box'); b.style.height = 'auto'; b.style.height = Math.min(b.scrollHeight, innerHeight * .4) + 'px'; }
 
-// Presence: a heartbeat every 15 seconds for as long as this page is open, in
-// front or not. Leaving is the heartbeat stopping (tab closed, laptop shut);
-// the server counts him gone after 90 seconds of silence.
-// A beat while the tab is visible also says he has seen the thread (desk_side_ui.py).
-function beat(){ if (S.tid) api('/api/desk/presence', {thread_id: S.tid, here: true, seen: document.visibilityState === 'visible' && S.tid !== SIDE.hold}); }
+// Presence: a heartbeat every 15 seconds while this tab is the one in front,
+// whether or not the browser window is. Another tab of the app is leaving, and
+// says so at once (the hook below); closing the page is the heartbeat stopping,
+// counted after 90 seconds of silence.
+// A beat while the window is visible also says he has seen the thread (chats_side.py).
+function beat(){ if (S.tid && TAB.cur === 'chats') api('/api/desk/presence', {thread_id: S.tid, here: true, seen: document.visibilityState === 'visible' && S.tid !== SIDE.hold}); }
 
 $('#box').addEventListener('keydown', e => { if (e.key === 'Enter' && !e.shiftKey && !e.isComposing) { e.preventDefault(); send(); } });
 $('#box').addEventListener('input', () => { grow(); saveDraft(); });
-$('#new').onclick = () => { history.pushState(null, '', '/desk'); openConv(''); };
+$('#new').onclick = () => { history.pushState({tab: 'chats'}, '', '/chats'); openConv(''); };
 $('#stop').onclick = () => api('/api/desk/send', {thread_id: S.tid, text: 'stop'});
-$('#menu').onclick = () => document.body.classList.toggle('lists');
-addEventListener('hashchange', () => { showPane('c', true); openConv(location.hash.slice(1)); });
-document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') { poll(); seenNow(); } });
+$('#menu').onclick = () => CHATS.classList.toggle('lists');
+addEventListener('hashchange', () => { if (TAB.cur === 'chats') openConv(location.hash.slice(1)); });
+document.addEventListener('visibilitychange', () => { if (tabOn('chats')) { poll(); seenNow(); } });
 
-setInterval(() => { if (document.visibilityState === 'visible') poll(); }, 1200);
-setInterval(() => { if (document.visibilityState === 'visible') loadList(); }, 6000);
+setInterval(() => { if (tabOn('chats')) poll(); }, 1200);
+setInterval(() => { if (tabOn('chats')) loadList(); }, 6000);
 setInterval(beat, 15000);
+
+// ---- the peek pane: a file clicked in the chat, beside it
+const PEEK = {d: null};
+async function peek(at){
+  if (at.error) { S.sendErr = $('#err').textContent = at.error; return; }
+  const d = await readFile(at.root, at.path);
+  if (d.error) { S.sendErr = $('#err').textContent = 'Could not open ' + at.path + ': ' + d.error; return; }
+  PEEK.d = d;
+  $('#peek').innerHTML = fileHead(d, '<button data-pk="files" title="Open it in the Files tab">Files</button>'
+    + (d.kind !== 'secret' ? '<button data-pk="raw" title="Open in a new browser tab">↗</button>' : '')
+    + '<button data-pk="chat" title="Put this path in your message">→ chat</button>'
+    + '<button data-pk="close" title="Close (Esc)">×</button>') + fileBody(d);
+  $('#chatwrap').classList.add('peeking');
+}
+function unpeek(){ PEEK.d = null; $('#chatwrap').classList.remove('peeking'); $('#peek').innerHTML = ''; }
+function insertPath(p){
+  const box = $('#box'), at = box.selectionStart ?? box.value.length;
+  const ins = (at && !/\s$/.test(box.value.slice(0, at)) ? ' ' : '') + p + ' ';
+  box.value = box.value.slice(0, at) + ins + box.value.slice(at); grow(); saveDraft(); box.focus();
+}
+$('#peek').addEventListener('click', e => {
+  const b = e.target.closest('[data-pk]'), d = PEEK.d; if (!b || !d) return;
+  const k = b.dataset.pk;
+  if (k === 'close') unpeek();
+  else if (k === 'files') tabShow('files', {open: {root: d.root, path: d.path}});
+  else if (k === 'raw') window.open(rawUrl(d.root, d.path), '_blank');
+  else if (k === 'chat') insertPath(d.abs);
+});
+// The divider: drag to share the width; where it was left is kept per browser.
+{
+  const bar = $('#peekbar'), pane = $('#peek'), wrap = $('#chatwrap');
+  const w = localStorage.getItem('chats.peekw'); if (w) pane.style.width = w;
+  bar.addEventListener('pointerdown', e => {
+    e.preventDefault(); bar.setPointerCapture(e.pointerId); bar.classList.add('drag'); wrap.classList.add('drag');
+    const r = wrap.getBoundingClientRect();
+    const move = ev => { pane.style.width = Math.min(80, Math.max(20, (r.right - ev.clientX) / r.width * 100)).toFixed(1) + '%'; };
+    bar.addEventListener('pointermove', move);
+    bar.addEventListener('pointerup', () => {
+      bar.removeEventListener('pointermove', move); bar.classList.remove('drag'); wrap.classList.remove('drag');
+      localStorage.setItem('chats.peekw', pane.style.width);
+    }, {once: true});
+  });
+}
+
+const CHATS = $('#tab-chats');
+TAB.hooks.chats = {
+  // Back in front: catch up at once, and he is here again.
+  show(arg){
+    const h = location.hash.slice(1);
+    if (h !== S.tid) openConv(h); else { poll(); loadList(); beat(); seenNow(); }
+    if (arg && arg.insert) insertPath(arg.insert);
+  },
+  // Gone to another tab: not here for this thread any more, from now.
+  hide(){ if (S.tid) api('/api/desk/presence', {thread_id: S.tid, here: false}); },
+  file(at){ peek(at); },
+  url(){ return '/chats' + (S.tid ? '#' + S.tid : ''); },
+};
 openConv(location.hash.slice(1));
 """
 
 
-def page():
-    return ('<!doctype html><html><head><meta charset="utf-8">'
-            '<meta name="viewport" content="width=device-width,initial-scale=1">'
-            '<title>Desk · Zipper</title><style>%s</style></head><body class="c">'
-            '<header id="bar"><a class="home" href="/" title="Dashboard">&larr;</a><b>Desk</b>'
-            '<div class="toggles"><button data-pane="c" title="Show or hide the chats">Chats</button>'
-            '<button data-pane="f" title="Show or hide the files">Files</button>'
-            '<button data-pane="g" title="Show or hide the graph of the vault\'s links">Graph</button></div></header>'
-            '<div id="panes">'
-            '<section id="chats" class="pane">'
-            '<aside id="side"><div class="shead"><b>Chats</b>'
-            '<button id="help" title="Shortcuts (?)" onclick="help()">?</button>'
-            '<button id="new" title="New conversation (c)">+ New</button></div>'
-            '<div id="list"></div><div id="settled" class="closed"></div></aside>'
-            '<main id="main"><div id="top"><button id="menu">&#9776;</button>'
-            '<span class="title"></span><span class="state"></span>'
-            '<button id="stop" style="display:none">Stop</button></div>'
-            '<div id="log"><div class="inner"></div></div><div id="err"></div>'
-            '<div id="status"><div class="inner"></div></div>'
-            '<div id="compose"><div class="inner"><div id="topics"></div><div id="atts"></div>'
-            '<textarea id="box" rows="1" placeholder="Message Zipper (paste or drop images)"></textarea>'
-            '</div></div></main></section>'
-            '<section id="files" class="pane">'
-            '<aside id="fside"><div class="shead"><b>Files</b></div><div class="roots"></div>'
-            '<div id="tree"></div></aside>'
-            '<section id="view"><div class="vempty">Pick a file on the left.</div></section>'
-            '</section>'
-            '<section id="graph" class="pane"><canvas id="gcv"></canvas>'
-            '<div class="gctl"><input id="gq" type="search" placeholder="Search files, or #tag">'
-            '<span class="gcount"></span>'
-            '<button id="glocal" title="Only the open file and what links to it">Local</button>'
-            '<button id="gopt" title="Filters, groups and forces">&#9881;</button></div>'
-            '<div id="gset"></div></section></div>'
-            '<script>%s</script></body></html>') % (
-                ''.join((CSS, FILES_CSS, STREAM_CSS, STATS_CSS, SIDE_CSS, GRAPH_CSS)),
-                # The graph script reads the chat script's helpers and is read by the files script.
-                ''.join((MD, STREAM_JS, SIDE_JS, JS, GRAPH_JS, FILES_JS)))
+HTML = ('<aside id="side"><div class="shead"><b>Chats</b>'
+        '<button id="help" title="Shortcuts (?)" onclick="help()">?</button>'
+        '<button id="new" title="New conversation (c)">+ New</button></div>'
+        '<div id="list"></div><div id="settled" class="closed"></div></aside>'
+        '<div id="chatwrap"><main id="main"><div id="top"><button id="menu">&#9776;</button>'
+        '<span class="title"></span><span class="cache" title="The prompt cache: a reply before it expires is cheap; after, the whole conversation is re-read"></span><span class="state"></span>'
+        '<button id="stop" style="display:none">Stop</button></div>'
+        '<div id="log"><div class="inner"></div></div><div id="err"></div>'
+        '<div id="status"><div class="inner"></div></div>'
+        '<div id="compose"><div class="inner"><div id="topics"></div><div id="atts"></div>'
+        '<textarea id="box" rows="1" placeholder="Message Zipper (paste or drop images)"></textarea>'
+        '</div></div></main><div id="peekbar" title="Drag to resize"></div>'
+        '<section id="peek" class="fview"></section></div>')
+
+
+TITLE = 'Chats · Zipper'
+
+
+def render(query=''):
+    """(css, html, js) for the shell; the markup never depends on the query."""
+    return CSS + STREAM_CSS + STATS_CSS + SIDE_CSS, HTML, STREAM_JS + SIDE_JS + JS

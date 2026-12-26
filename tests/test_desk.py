@@ -352,7 +352,7 @@ class SentFiles(unittest.TestCase):
 
 
 class Markdown(unittest.TestCase):
-    """desk_ui.md(): no input can produce an attribute it did not intend.
+    """tabs/common.py md(): no input can produce an attribute it did not intend.
 
     Runs the page's own renderer under node and parses what it returns. Skipped
     where node is missing (CI has it)."""
@@ -372,8 +372,8 @@ class Markdown(unittest.TestCase):
         node = sh.which('node')
         if not node:
             self.skipTest('node not installed')
-        from zipper.web import desk_ui
-        js = desk_ui.MD + '\nprocess.stdout.write(md(%s, %s));' % (json.dumps(text), json.dumps(opt or {}))
+        from zipper.web.tabs import common
+        js = common.MD + '\nprocess.stdout.write(md(%s, %s));' % (json.dumps(text), json.dumps(opt or {}))
         return subprocess.run([node, '-e', js], capture_output=True, text=True, check=True).stdout
 
     def test_no_handler_or_script_url_survives(self):

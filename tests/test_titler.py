@@ -160,11 +160,12 @@ class Marks(Base):
         self.assertEqual(titler.handle({'tid': '100'}, answer(needs=True)), 'needs')
         rec = deskmarks.get('100')
         self.assertTrue(rec['needs'])
-        # Older turn end, but the needs-you mark is the newest return: top of Active.
+        # Older turn end, but the needs-you mark is the newest return: top of its
+        # shelf (Unread: both replies are within the hour and unopened).
         rows = [{'thread_id': '100', 'title': 'a', 'last': 0}, {'thread_id': '101', 'title': 'b', 'last': 0}]
         marks = {'100': dict(rec, turn_end=T0), '101': {'turn_end': T0 + 60}}
         out = desk_list.arrange(rows, marks, {}, lambda t: False, time.time())
-        active = [r['thread_id'] for s in out if s['key'] == 'active' for r in s['rows']]
+        active = [r['thread_id'] for s in out if s['key'] == 'unread' for r in s['rows']]
         self.assertEqual(active, ['100', '101'])
 
     def test_stale_verdicts_change_nothing_but_the_title(self):
