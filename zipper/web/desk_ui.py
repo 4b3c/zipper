@@ -51,7 +51,7 @@ body:not(.c) #chats,body:not(.f) #files,body:not(.g) #graph{display:none}
 #think i:nth-child(3){animation-delay:.3s}
 @keyframes think{0%,80%,100%{opacity:.2;transform:translateY(0)}40%{opacity:1;transform:translateY(-3px)}}
 .msg.user.wake{background:none;border:1px dashed var(--line);color:var(--dim);font-size:13px}
-.msg.user img.att{display:block;max-width:min(100%,420px);max-height:320px;border-radius:6px;margin:6px 0;cursor:zoom-in}
+.msg img.att{display:block;max-width:min(100%,420px);max-height:320px;border-radius:6px;margin:6px 0;cursor:zoom-in}
 .msg.assistant{word-wrap:break-word}
 .msg p,.md p{margin:.5em 0}
 .msg pre,.tool pre,.md pre{background:var(--card);border:1px solid var(--line);border-radius:6px;padding:8px 10px;overflow-x:auto;font:12.5px/1.45 ui-monospace,SFMono-Regular,Menlo,monospace;white-space:pre}

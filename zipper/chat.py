@@ -2,7 +2,7 @@
 
 Talking to the always-on Discord bot over its HTTP API.
 """
-import os, json, uuid
+import os, json, shutil, time, uuid
 import urllib.error, urllib.request
 
 from .core import *          # noqa: F401,F403 -- the shared vocabulary
@@ -208,6 +208,35 @@ def discord_history(limit=5, thread_id=None):
     thread_id = thread_id or default_thread()
     return _bot('/history', {'limit': limit, 'thread_id': thread_id}).get('messages', [])
 
+DESK_MARK = 'desk: showing '
+
+
+def desk_copy(path):
+    """Where the desk can draw a file being sent, as an absolute path; '' if nowhere.
+
+    The desk reads the conversation's transcript, not Discord, so a file sent with
+    `discord send --file` is invisible there unless the command's own output names
+    it (`DESK_MARK`, read by `zipper/web/desk.py`). The path has to be one Files
+    will serve: a file already in the vault or the code is named where it lives,
+    and anything else (a build in /tmp) is copied into the attachments folder,
+    because the original is usually gone by the time he scrolls back. The copy gets
+    a fresh mtime, so the week-long attachment prune counts from the send.
+    """
+    from .web import files
+    src = os.path.realpath(os.path.expanduser(path))
+    if not os.path.isfile(src):
+        return ''
+    if files.where(src):
+        return src
+    d = os.path.join(files.ATTACH_DIR, 'sent-%d-%s' % (int(time.time()), uuid.uuid4().hex[:6]))
+    os.makedirs(d, exist_ok=True)
+    dst = os.path.join(d, os.path.basename(src))
+    tmp = dst + '.part'
+    shutil.copyfile(src, tmp)
+    os.replace(tmp, dst)        # a killed copy leaves a .part, never a half file under its name
+    return dst
+
+
 def cmd_discord(a):
     """Everything an agent session needs: say something, read what was said,
     hand over a file. Deliberately four verbs and no state. `connect` is the odd one
@@ -219,6 +248,14 @@ def cmd_discord(a):
         if a.action == 'send':
             if not a.text and not a.file:
                 print('discord: nothing to send'); return 1
+            if a.file:
+                # Before the send, so a file Discord refuses (too big) still reaches the desk.
+                try:
+                    shown = desk_copy(a.file)
+                except OSError:
+                    shown = ''
+                if shown:
+                    print(DESK_MARK + shown)
             r = discord_send(a.text or '', a.file, a.thread)
             if r.get('error'):
                 print('discord: %s' % r['error']); return 1

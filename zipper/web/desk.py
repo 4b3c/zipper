@@ -123,6 +123,23 @@ def _agent_result(row, b):
     return out
 
 
+SENT_RE = re.compile(r'^' + re.escape(chat.DESK_MARK) + r'(/.+)$', re.M)
+
+
+def _sent_files(block):
+    """A file `discord send --file` posted, as an item each, from the line it prints.
+
+    Only paths Files will serve are drawn; anything else would be a broken image.
+    """
+    c = block.get('content')
+    if isinstance(c, list):
+        c = '\n'.join(b.get('text') or '' for b in c if isinstance(b, dict))
+    if not isinstance(c, str) or chat.DESK_MARK not in c:
+        return []
+    return [{'kind': 'file', 'path': p.strip()} for p in SENT_RE.findall(c)
+            if files.where(p.strip())]
+
+
 def _items(row):
     """What one transcript row puts on screen. Shapes: user, assistant, tool, result,
     and for subagents: handback (its report) and notify (a background task ended)."""
@@ -154,6 +171,7 @@ def _items(row):
                 if 'agentId: ' in it['text'] or (isinstance(tur, dict) and tur.get('agentId')):
                     it.update(_agent_result(row, b))
                 out.append(it)
+                out.extend(_sent_files(b))
             elif b.get('type') == 'text' and b.get('text', '').strip() and not meta and _harness(b['text']):
                 out.append(_harness(b['text']))
             elif b.get('type') == 'text' and b.get('text', '').strip() and not meta:
