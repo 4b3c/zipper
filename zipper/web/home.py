@@ -230,8 +230,8 @@ document.addEventListener('click',e=>{
 });
 """
 
-# The furniture -- labels, clocks, counts, metadata -- is monospaced; only
-# titles and prose are not.
+# The list pages set their furniture -- labels, clocks, counts, metadata -- in
+# --mono. The home page sets everything in --sans, as the desk does.
 BASE_CSS = """
 :root{--mono:ui-monospace,SFMono-Regular,"SF Mono",Menlo,Consolas,monospace;
   --sans:-apple-system,BlinkMacSystemFont,"Segoe UI",Inter,sans-serif}
@@ -280,8 +280,8 @@ li.crossed .rowtitle{text-decoration:line-through}
 """
 
 
-NAV = ('<nav class="nav"><a href="/desk">desk</a><a href="/tasks">tasks</a><a href="/canvas">canvas</a>'
-       '<a class="gap" href="/views/now">views</a></nav>')
+NAV = ('<nav class="nav"><span class="seg"><a href="/desk">Desk</a><a href="/tasks">Tasks</a><a href="/canvas">Canvas</a></span>'
+       '<a class="gap" href="/views/now">Views</a></nav>')
 
 
 def daystrip_days(day):
@@ -293,16 +293,16 @@ def daystrip_days(day):
 # number in four places -- "make them all the same height" is a rule, and a
 # rule stated once cannot drift.
 CSS = """
-:root{--bg:#fbfaf7;--fg:#1a1916;--dim:#726c62;--line:#e6e1d8;--card:#fff;
-  --accent:#1f5f4f;--warn:#a3521c;--paper:#f3f0e9;--tl:35%;--ph:620px;--ph2:298px}
-@media(prefers-color-scheme:dark){:root{--bg:#121311;--fg:#eceae4;--dim:#8f8a80;
-  --line:#272825;--card:#191a18;--accent:#6fcfae;--warn:#dd9455;--paper:#1f201d;--tl:68%}}
+:root{--bg:#fbfaf8;--fg:#1c1a17;--dim:#6d675e;--line:#e2ded6;--card:#fff;
+  --accent:#3f6f4a;--warn:#b3541e;--paper:#f1ece4;--sel:#e4dccf;--tl:35%;--ph:620px;--ph2:298px}
+@media(prefers-color-scheme:dark){:root{--bg:#36383d;--fg:#e3e5e8;--dim:#b0b3b8;
+  --line:#4a4d53;--card:#3f4147;--accent:#8cc598;--warn:#e9a46e;--paper:#45474d;--sel:#55585f;--tl:74%}}
 body{background:var(--bg);color:var(--fg)}
 .wrap{max-width:1380px;margin:0 auto;padding:16px 22px 46px}
 .head{display:flex;align-items:baseline;gap:12px;flex-wrap:wrap;margin:14px 0 14px}
 h1{font:600 25px/1.15 var(--sans);margin:0;letter-spacing:-.02em}
-.head .meta{font:10.5px/1 var(--mono);color:var(--dim);letter-spacing:.11em;text-transform:uppercase}
-.head .back{margin-left:auto;font:11px/1 var(--mono);color:var(--accent);text-decoration:none}
+.head .meta{font:12px/1 var(--sans);color:var(--dim);letter-spacing:.06em;text-transform:uppercase}
+.head .back{margin-left:auto;font:11px/1 var(--sans);color:var(--accent);text-decoration:none}
 
 .cols{display:grid;grid-template-columns:92px 216px minmax(0,1fr) minmax(0,1fr);gap:12px;
   align-items:start}
@@ -310,12 +310,12 @@ h1{font:600 25px/1.15 var(--sans);margin:0;letter-spacing:-.02em}
   .panel.tasks{grid-column:1/-1}}
 @media(max-width:820px){.cols{grid-template-columns:1fr}.panel{height:auto!important;max-height:var(--ph)}
   .panel.day{height:var(--ph)!important}}
-.panel{background:var(--card);border:1px solid var(--line);border-radius:13px;
+.panel{background:var(--card);border:1px solid var(--line);border-radius:10px;
   height:var(--ph);display:flex;flex-direction:column;overflow:hidden}
 .ph{padding:13px 14px 11px;display:flex;align-items:center;gap:8px;flex:none;
-  font:600 12.5px/1 var(--mono);text-transform:uppercase;letter-spacing:.1em;color:var(--fg);
+  font:600 12px/1 var(--sans);text-transform:uppercase;letter-spacing:.06em;color:var(--dim);
   border-bottom:1px solid var(--line)}
-.ph .n{margin-left:auto;color:var(--accent)}
+.ph .n{margin-left:auto;color:var(--fg);letter-spacing:0}
 /* The lists scroll inside their panel; the day never does. */
 .pb{flex:1;min-height:0;overflow-y:auto;padding:4px 14px 12px}
 .pb.fit{overflow:hidden;padding:8px 10px 10px}
@@ -325,11 +325,11 @@ h1{font:600 25px/1.15 var(--sans);margin:0;letter-spacing:-.02em}
 .wd{flex:1;min-height:0;display:flex;flex-direction:column;justify-content:center;
   text-decoration:none;border-radius:9px;padding:5px 7px;border:1px solid transparent}
 .wd:hover{background:var(--paper)}
-.wd.on{border-color:var(--accent);background:var(--paper)}
-.wd b{font:600 10px/1 var(--mono);letter-spacing:.11em;text-transform:uppercase;color:var(--dim)}
-.wd.on b,.wd.today b{color:var(--accent)}
-.wd .num{font:600 18px/1.25 var(--mono)}
-.wd .sub{font:9.5px/1.45 var(--mono);color:var(--dim);display:flex;
+.wd.on{background:var(--sel)}
+.wd b{font:600 11.5px/1 var(--sans);letter-spacing:.06em;text-transform:uppercase;color:var(--dim)}
+.wd.on b,.wd.today b{color:var(--fg)}
+.wd .num{font:600 18px/1.25 var(--sans)}
+.wd .sub{font:11px/1.45 var(--sans);color:var(--dim);display:flex;
   flex-direction:column;align-items:flex-start}
 
 /* --- 2. the day, vertical and whole ------------------------------------ */
@@ -339,7 +339,7 @@ h1{font:600 25px/1.15 var(--sans);margin:0;letter-spacing:-.02em}
 .day{position:relative;height:100%}
 .hr{position:absolute;left:0;right:0;border-top:1px solid var(--line)}
 .hr.q{border-top-style:dotted;opacity:.5}
-.hr span{position:absolute;top:-5px;left:0;font:9px/1 var(--mono);color:var(--dim)}
+.hr span{position:absolute;top:-5px;left:0;font:11px/1 var(--sans);color:var(--dim)}
 .nowline{position:absolute;left:26px;right:0;border-top:2px solid var(--warn);z-index:6}
 .nowline:after{content:'';position:absolute;left:-4px;top:-4px;width:6px;height:6px;
   border-radius:50%;background:var(--warn)}
@@ -354,9 +354,9 @@ h1{font:600 25px/1.15 var(--sans);margin:0;letter-spacing:-.02em}
   left:8px!important;right:4px!important;width:auto!important;justify-content:flex-start;
   background:var(--card);border:1px solid var(--line);border-left:2px solid hsl(var(--hue) 50% 42%);
   box-shadow:0 12px 30px rgba(0,0,0,.26);padding:7px 9px}
-.bt{font:600 10.5px/1.2 var(--sans);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.bt{font:600 12px/1.2 var(--sans);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .blk.open .bt{white-space:normal;font-size:12.5px}
-.bm{font:9px/1.35 var(--mono);color:var(--dim);white-space:nowrap;overflow:hidden}
+.bm{font:11px/1.35 var(--sans);color:var(--dim);white-space:nowrap;overflow:hidden}
 .why{display:none;font:11.5px/1.45 var(--sans);color:var(--dim);margin-top:6px;
   border-top:1px solid var(--line);padding-top:6px}
 .blk.open .why{display:block}
@@ -364,52 +364,57 @@ h1{font:600 25px/1.15 var(--sans);margin:0;letter-spacing:-.02em}
 .why p:last-child{margin:0}
 .acts{display:none;gap:5px;flex-wrap:wrap;margin-top:7px}
 .blk.open .acts{display:flex}
-.act{font:10px/1.5 var(--mono);border:1px solid var(--line);border-radius:5px;padding:2px 7px;
-  color:var(--accent);text-decoration:none;white-space:nowrap}
-.act:hover{border-color:var(--accent)}
-.dayempty{position:absolute;left:30px;top:46%;font:11px/1 var(--mono);color:var(--dim);opacity:.6}
+.act{font:12px/1.5 var(--sans);border:1px solid var(--line);border-radius:6px;padding:2px 9px;
+  color:var(--fg);background:var(--card);text-decoration:none;white-space:nowrap}
+.act:hover{border-color:var(--dim)}
+.dayempty{position:absolute;left:30px;top:46%;font:11px/1 var(--sans);color:var(--dim);opacity:.6}
 
 /* --- 3 & 4. the lists --------------------------------------------------- */
-.tabs{display:flex;gap:4px;margin-left:auto}
-.tabb{font:9.5px/1 var(--mono);letter-spacing:.08em;text-transform:uppercase;background:none;
-  border:1px solid var(--line);color:var(--dim);border-radius:99px;padding:4px 8px;cursor:pointer;
-  text-decoration:none}
-.tabb:hover{color:var(--fg)}
-.tabb.on{color:var(--accent);border-color:var(--accent);background:var(--paper)}
-.tabb .c{opacity:.7;margin-left:3px}
+.tabs{display:flex;gap:6px;margin-left:auto;align-items:center}
+.tabb{font:12.5px/1.3 var(--sans);background:var(--card);border:1px solid var(--line);color:var(--fg);
+  border-radius:6px;padding:2px 10px;cursor:pointer;text-decoration:none;white-space:nowrap;
+  text-transform:none;letter-spacing:0;font-weight:400}
+.tabb:hover{border-color:var(--dim)}
+.tabb[data-tab]{background:none;color:var(--dim);border-radius:0}
+.tabb[data-tab]:hover{border-color:var(--line);color:var(--fg)}
+.tabb[data-tab]:first-child{border-radius:7px 0 0 7px}
+.tabb[data-tab]:not(:has(+ [data-tab])){border-radius:0 7px 7px 0}
+.tabb[data-tab] + .tabb[data-tab]{margin-left:-7px}
+.tabb[data-tab].on{background:var(--sel);color:var(--fg);font-weight:600}
+.tabb .c{opacity:.65;margin-left:5px;font-weight:400}
 .grp{border-bottom:1px solid var(--line);padding:8px 0}
 .grp:last-child{border-bottom:0}
-.grp.sel{background:var(--paper);border-radius:8px;padding:8px 9px;margin:0 -9px}
+.grp.sel{background:var(--sel);border-radius:8px;padding:8px 9px;margin:0 -9px}
 .grph{display:flex;align-items:baseline;gap:8px;margin-bottom:2px}
-.grph .nm{font:600 12px/1.2 var(--mono);letter-spacing:.07em;text-transform:uppercase;
+.grph .nm{font:600 12px/1.2 var(--sans);letter-spacing:.06em;text-transform:uppercase;
   color:hsl(var(--hue) 45% var(--tl))}
 .grph .nm.warn{color:var(--warn)}
 .grph .nm.dayhd{color:var(--dim)}
-.grph .nm.dayhd.on{color:var(--accent)}
-.grph .w{margin-left:auto;font:9.5px/1 var(--mono);color:var(--dim)}
+.grph .nm.dayhd.on{color:var(--fg)}
+.grph .w{margin-left:auto;font:11px/1 var(--sans);color:var(--dim)}
 li.row{display:flex;gap:8px;padding:5px 0;align-items:flex-start}
 .rowtitle{font-size:13px;line-height:1.35}
-.rowmeta{font-size:10px}
-.pill{font:9.5px/1.6 var(--mono);letter-spacing:.04em;border-radius:99px;padding:0 6px;flex:none;
-  background:hsl(var(--hue) 55% 50% / .15);color:hsl(var(--hue) 45% var(--tl));
-  border:1px solid hsl(var(--hue) 55% 50% / .3);white-space:nowrap;margin-top:2px}
+.rowmeta{font-size:11.5px}
+.pill{font:600 11.5px/1.6 var(--sans);flex:none;color:hsl(var(--hue) 45% var(--tl));
+  white-space:nowrap;margin-top:1px}
 .at{color:var(--dim)}
 .od{color:var(--warn);font-weight:600}
-.empty{font:11.5px/1.7 var(--mono);color:var(--dim);opacity:.65;padding:5px 0}
+.empty{font:11.5px/1.7 var(--sans);color:var(--dim);opacity:.65;padding:5px 0}
 .carry{border-left:2px solid var(--warn);padding-left:10px;margin:2px 0 10px}
-.carry .ch{font:600 10px/1 var(--mono);letter-spacing:.1em;text-transform:uppercase;
+.carry .ch{font:600 11.5px/1 var(--sans);letter-spacing:.06em;text-transform:uppercase;
   color:var(--warn);margin-bottom:3px}
 li.hid{display:none}
 .grp.expand li.hid{display:flex}
-.moretog{font:9.5px/1.6 var(--mono);letter-spacing:.05em;color:var(--accent);background:none;
+.moretog{font:12px/1.6 var(--sans);color:var(--dim);background:none;
   border:0;padding:2px 0 0;cursor:pointer;text-align:left}
 .moretog:hover{text-decoration:underline}
 .grp.expand .moretog .lbl:after{content:'show less'}
 .moretog .lbl:after{content:'show all'}
 .grp.flags{margin-bottom:14px;padding-bottom:10px;border-bottom:1px solid var(--line)}
 .ph .warn{color:var(--warn)}
-.flag{color:var(--warn);font-size:13.5px;padding:5px 0;line-height:1.4;
-  padding-left:11px;border-left:2px solid var(--warn);margin:5px 0}
+.flag{font-size:13.5px;padding:4px 0;line-height:1.4;display:flex;gap:9px;align-items:baseline}
+.flag:before{content:'';flex:none;width:8px;height:8px;border-radius:50%;background:var(--warn);
+  transform:translateY(-1px)}
 
 /* --- the second row: queue, flags, system ----------------------------- */
 /* Shorter than the top row -- these are read to check on something, not
@@ -418,37 +423,36 @@ li.hid{display:none}
   gap:12px;align-items:start;margin-top:12px}
 @media(max-width:820px){.cols2{grid-template-columns:1fr}}
 .cols2 .panel{height:var(--ph2)}
-.qrow{display:flex;gap:9px;align-items:baseline;font:12.5px/1.5 var(--mono);
+.qrow{display:flex;gap:9px;align-items:baseline;font:12.5px/1.5 var(--sans);
   padding:2.5px 0}
 .qrow .qt{flex:none;color:var(--dim);font-size:11px}
 .qrow .qx{white-space:pre-wrap;overflow-wrap:anywhere;min-width:0}
 .qrow.crossed{opacity:.38;text-decoration:line-through}
-.sub{font:10.5px/1.5 var(--mono);color:var(--dim);margin:10px 0 2px}
-.sub code{font-size:10px}
+.sub{font:12px/1.5 var(--sans);color:var(--dim);margin:10px 0 2px}
+.sub code{font-size:11.5px}
 .ok{font-size:12.5px;color:var(--accent);margin:2px 0 0}
 
 /* meters and gauges share one bar so the plan and the box read as one scale */
-.mt{margin:0 0 11px}
-.mtl{display:flex;justify-content:space-between;font:10.5px/1 var(--mono);
-  text-transform:uppercase;letter-spacing:.1em;color:var(--dim)}
-.mtl .v{color:var(--fg);letter-spacing:0}
+.mt{margin:0 0 9px}
+.mtl{display:flex;justify-content:space-between;font:13px/1.2 var(--sans);color:var(--fg)}
+.mtl .v{color:var(--fg);font-weight:600}
 .bar{height:6px;border-radius:99px;background:var(--paper);margin:5px 0 3px;
   overflow:hidden}
 .bar i{display:block;height:100%;background:var(--accent);border-radius:99px}
 .bar i.hot,.gb i.hot{background:var(--warn)}
-.mtr{font:9.5px/1 var(--mono);color:var(--dim);letter-spacing:.06em}
+.mtr{font:11px/1 var(--sans);color:var(--dim);letter-spacing:.06em}
 /* --- the box, as three small multiples -------------------------------- */
 /* One chart per metric. Three lines on shared axes would say cpu, memory and
    disk are comparable quantities, and the eye would try to compare them. */
-.sparks{border-top:1px solid var(--line);margin-top:6px;padding-top:12px}
+.sparks{border-top:1px solid var(--line);margin-top:4px;padding-top:9px}
 .spark{margin:0 0 13px}
-.skh{display:flex;align-items:baseline;gap:7px;font:10.5px/1 var(--mono);color:var(--dim)}
-.skl{text-transform:uppercase;letter-spacing:.1em}
+.skh{display:flex;align-items:baseline;gap:7px;font:12px/1 var(--sans);color:var(--dim)}
+.skl{color:var(--fg);font-size:13px}
 .skv{color:var(--fg);margin-left:auto;font-variant-numeric:tabular-nums}
-.skt{position:absolute;right:0;top:0;font-size:9.5px;opacity:0;
+.skt{position:absolute;right:0;top:0;font-size:11px;opacity:0;
   font-variant-numeric:tabular-nums}
 .skh{position:relative}
-.spark svg{display:block;width:100%;height:40px;margin:5px 0 1px;overflow:visible}
+.spark svg{display:block;width:100%;height:30px;margin:5px 0 1px;overflow:visible}
 /* Hairline, solid, one shade off the surface -- a dashed rule would read as a
    threshold when it is only the midpoint. */
 .spark .gl{stroke:var(--line);stroke-width:1;vector-effect:non-scaling-stroke}
@@ -458,9 +462,9 @@ li.hid{display:none}
 .spark svg.hot .ln{stroke:var(--warn)}
 .spark svg.hot .end{fill:var(--warn)}
 .spark .cross{stroke:var(--fg);stroke-width:1;opacity:.45;vector-effect:non-scaling-stroke}
-.skx{display:flex;justify-content:space-between;font:9px/1 var(--mono);
+.skx{display:flex;justify-content:space-between;font:11px/1 var(--sans);
   color:var(--dim);letter-spacing:.06em;opacity:.75}
-.skempty{font:10px/1.4 var(--mono);color:var(--dim);margin:6px 0 2px}
+.skempty{font:11.5px/1.4 var(--sans);color:var(--dim);margin:6px 0 2px}
 /* The trend sits where the axis label is until the pointer arrives, then the
    readout takes the same slot -- one line of furniture, never two. */
 .spark:hover .skt,.spark.live .skt{opacity:1}
@@ -471,13 +475,13 @@ li.hid{display:none}
 /* Fullscreen: the body has to take the height, or the iframe runs off the bottom. */
 .termp.full .pb{flex:1;min-height:0;display:flex;flex-direction:column}
 .termp.full #chatside{max-height:none;overflow-y:auto}
-#termstate{font:10.5px/1 var(--mono);color:var(--dim);letter-spacing:.04em}
+#termstate{font:12px/1 var(--sans);color:var(--dim);letter-spacing:.04em}
 
 /* --- execution metrics, top of the zipper panel ------------------------- */
-.ems{display:grid;grid-template-columns:repeat(4,1fr);gap:6px;margin:0 0 4px}
+.ems{display:grid;grid-template-columns:repeat(auto-fit,minmax(60px,1fr));gap:6px;margin:0 0 4px}
 .em{display:flex;flex-direction:column;gap:2px}
 .em b{font:600 18px/1.1 var(--sans)}
-.em span{font:9px/1.2 var(--mono);color:var(--dim);text-transform:uppercase;letter-spacing:.06em}
+.em span{font:12px/1.2 var(--sans);color:var(--dim)}
 .ems + .sub{margin:4px 0 12px}
 
 /* --- next tasks and ventures ------------------------------------------ */
@@ -485,7 +489,7 @@ li.hid{display:none}
 @media(max-width:820px){.cols3{grid-template-columns:1fr}}
 .cols3 .panel{height:auto}
 .vtable{width:100%;border-collapse:collapse;font-size:13px}
-.vtable th{text-align:left;font:10px/1.4 var(--mono);color:var(--dim);letter-spacing:.06em;
+.vtable th{text-align:left;font:11.5px/1.4 var(--sans);color:var(--dim);letter-spacing:.06em;
   text-transform:uppercase;padding:0 10px 6px 0;border-bottom:1px solid var(--line)}
 .vtable td{padding:7px 10px 7px 0;border-bottom:1px solid var(--line);vertical-align:top}
 .vtable tr:last-child td{border-bottom:0}
@@ -495,11 +499,24 @@ li.hid{display:none}
 
 /* --- footer ---------------------------------------------------------------- */
 .foot{margin:16px 0 28px;display:flex;flex-direction:column;gap:8px;
-  font:10.5px/1.4 var(--mono);color:var(--dim)}
-.foot .chip{display:inline-block;margin:0 6px 4px 0;padding:3px 8px;border:1px solid var(--line);
-  border-radius:99px}
-.foot .chip b{color:var(--fg);font-weight:600;margin-right:3px}
+  font:12px/1.4 var(--sans);color:var(--dim)}
+.foot .chip{display:inline-flex;align-items:center;gap:5px;margin:0 16px 4px 0}
+.foot .chip b{color:var(--fg);font-weight:600}
+.foot .chip .tabb{padding:0 7px;font-size:12px;line-height:1.5}
 .foot .vn a{color:var(--dim)}
+/* the page's own links, as the desk's top bar */
+.nav{font:13px/1 var(--sans);letter-spacing:0;padding:6px 0 0;gap:10px}
+.nav .seg{display:flex;border:1px solid var(--line);border-radius:7px;overflow:hidden}
+.nav a{border:0;border-radius:0;padding:5px 14px;opacity:1;color:var(--dim);background:var(--card)}
+.nav .seg a + a{border-left:1px solid var(--line)}
+.nav a:hover{color:var(--fg);background:var(--paper)}
+.nav a.gap{border:1px solid var(--line);border-radius:6px;padding:4px 10px}
+.rowmeta,.del,.tick{font-family:var(--sans)}
+.rowmeta{letter-spacing:0}
+.closewhy button{font:12.5px/1.3 var(--sans);letter-spacing:0;padding:5px 10px;opacity:1;
+  border-radius:6px;border:1px solid var(--line);background:var(--card);color:var(--fg)}
+.closewhy button:hover{border-color:var(--dim)}
+.closewhy input{border-color:var(--line);background:var(--bg)}
 """
 
 PAGE_JS = """
