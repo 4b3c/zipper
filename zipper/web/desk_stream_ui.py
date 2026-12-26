@@ -89,6 +89,7 @@ class Stream {
     if (it.kind === 'result') return this.result(it);
     if (it.kind === 'tool') return this.tool(it);
     this.group = null;
+    if (it.kind === 'file') return this.sent(it);
     if (it.kind === 'user') return this.user(it);
     this.lastSaid = it.text;
     const el = document.createElement('div'); el.className = 'msg assistant'; el.innerHTML = md(it.text);
@@ -124,6 +125,20 @@ class Stream {
     }
     const el = document.createElement('div'); el.className = 'msg user'; userBody(el, it.text);
     this.root.appendChild(el);
+  }
+  // A file zipper sent with `discord send --file` (desk.py:_sent_files): drawn as a
+  // message of its own, so it is not buried in the command block that sent it.
+  sent(it){
+    const el = document.createElement('div'); el.className = 'msg assistant sent';
+    const p = it.path, name = p.split('/').pop();
+    if (IMG.test(p)) {
+      const im = document.createElement('img'); im.className = 'att'; im.alt = name;
+      im.src = '/api/files/raw?abs=' + encodeURIComponent(p); im.onclick = () => openAbs(p);
+      el.appendChild(im);
+    }
+    const a = document.createElement('code'); a.className = 'path'; a.dataset.p = p; a.textContent = '📎 ' + name;
+    el.appendChild(a);
+    return this.root.appendChild(el);
   }
   sysBlock(title, html){
     this.group = null;

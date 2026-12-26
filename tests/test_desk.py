@@ -306,6 +306,51 @@ class Attachments(unittest.TestCase):
             desk.upload('x.png', b'0' * (desk.UPLOAD_MAX + 1))
 
 
+class SentFiles(unittest.TestCase):
+    """`discord send --file` names the file so the desk can draw it."""
+
+    def test_a_tmp_file_is_copied_where_files_serves_it(self):
+        src = os.path.join(TMP, 'build', 'form.pdf')
+        os.makedirs(os.path.dirname(src), exist_ok=True)
+        open(src, 'wb').write(b'%PDF')
+        shown = chat.desk_copy(src)
+        self.addCleanup(shutil.rmtree, os.path.dirname(shown), True)
+        self.assertNotEqual(shown, src)
+        self.assertEqual(open(shown, 'rb').read(), b'%PDF')
+        self.assertEqual(desk.files.where(shown)[0], 'attachments')
+        os.remove(src)                                  # the original going away doesn't matter
+        self.assertTrue(os.path.isfile(shown))
+
+    def test_a_vault_file_is_named_where_it_lives(self):
+        src = os.path.join(VAULT, 'receipt.png')
+        open(src, 'wb').write(b'PNG')
+        self.assertEqual(chat.desk_copy(src), os.path.realpath(src))
+        self.assertEqual(chat.desk_copy(os.path.join(TMP, 'missing.png')), '')
+
+    def test_the_cli_prints_the_mark_even_when_discord_refuses(self):
+        src = os.path.join(VAULT, 'big.zip')
+        open(src, 'wb').write(b'PK')
+        a = mock.Mock(action='send', text='here', file=src, thread='t1')
+        out = io.StringIO()
+        with mock.patch.object(chat, 'discord_send', return_value={'error': 'Content Too Large'}), \
+                mock.patch('sys.stdout', out):
+            chat.cmd_discord(a)
+        self.assertIn(chat.DESK_MARK + os.path.realpath(src), out.getvalue())
+
+    def test_the_result_becomes_a_file_item(self):
+        good = os.path.join(VAULT, 'receipt.png')
+        open(good, 'wb').write(b'PNG')
+        text = chat.DESK_MARK + good + '\ndiscord: sent with receipt.png (id 1)\n' + chat.DESK_MARK + '/etc/passwd'
+        row = {'type': 'user', 'message': {'content': [
+            {'type': 'tool_result', 'tool_use_id': 'x1', 'content': text}]}}
+        items = desk._items(row)
+        self.assertEqual([i['kind'] for i in items], ['result', 'file'])
+        self.assertEqual(items[1]['path'], good)            # never a path Files would refuse
+        plain = {'type': 'user', 'message': {'content': [
+            {'type': 'tool_result', 'tool_use_id': 'x2', 'content': 'ok'}]}}
+        self.assertEqual([i['kind'] for i in desk._items(plain)], ['result'])
+
+
 class Markdown(unittest.TestCase):
     """desk_ui.md(): no input can produce an attribute it did not intend.
 
