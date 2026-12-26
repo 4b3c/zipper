@@ -164,100 +164,29 @@ A watcher pushes changes to every open tab within a second. Rows are keyed by a 
 their text, so a repeated fact is one row.
 
 - **Flags never enter the queue** — they go to **Signals**.
-- **Terminal lifecycle isn't an event.** Session start/stop publishes `status` or nothing.
+- **Session lifecycle isn't an event.** Start/stop publishes `status` or nothing.
 - **No "no changes" row.** An empty queue shows nothing.
 
 The **Canvas** and **Projects** panels do tick: a task writes back to its markdown line; a Canvas item goes
 to `overrides.json`.
 
-## Terminals
+## Plan usage
 
-Each conversation gets its own ttyd from `ZIPPER_TTYD_BASE` (8810) up, remembered in the
-registry:
+The Chats tab's empty page shows the 5-hour and 7-day plan windows (`desk_stats.py`), from
+Anthropic's OAuth usage endpoint (`zipper/usage.py`), the same source as Claude Code's
+`/usage`; nothing local knows the denominator. Reads cache 5 minutes (`ZIPPER_USAGE_TTL`).
+The token is read from `~/.claude/.credentials.json` at call time and never stored;
+`Inbox/usage.json` holds percentages only. `_pct` hunts for the number and `normalise` drops
+unreadable windows — a blank meter beats a wrong one. A 401 means Claude Code hasn't
+refreshed its token yet.
 
-    ttyd -p <port> -i 127.0.0.1 -W --base-path /t/<port> tmux attach-session -t <name>
+**PATH.** systemd gives services a minimal PATH without `gh` or `claude`. `web/base.py`
+prepends `~/.local/bin` and `/usr/local/bin`. Without it, `gh auth token` fails silently and a
+fetch writes public-repo-only data over the notes.
 
-**`-W` is a live shell. It binds loopback, always.** nginx proxies `^/t/(88[0-9][0-9])(/.*)?$`
-with WebSocket headers, on the dashboard's own origin, so one sign-in covers every terminal.
-The port range is pinned so the proxy can't be walked onto other loopback services. The page
-builds `location.origin + '/t/' + port + '/'`; ttyd needs `--base-path` to match.
-`serve.py` refuses a non-loopback `--term-host` without `--term-cred`.
-
-**The session outlives the server.** `zipper-web.service` sets `KillMode=process`, so a
-restart leaves ttyd and tmux running and the new server adopts them. Check `tmux ls`
-creation times.
-
-**Nothing starts on its own.** Opening the dashboard costs no tokens; starting a session is a
-button. `new conversation` adds one (a `local-` id, no Discord thread) and closes nothing.
-
-**PATH.** systemd gives services a minimal PATH without `ttyd`, `tmux`, `gh` or `claude`.
-`web/base.py` and `claude-session.sh` prepend `~/.local/bin` and `/usr/local/bin`. Without
-it, `gh auth token` fails silently and a fetch writes public-repo-only data over the notes.
-
-Traps, each already hit:
-- **ttyd attaches, never creates.** With `tmux new -A`, Ctrl-C ended Claude, the browser
-  reconnected, and the session resurrected forever. Sessions are started separately
-  (`conversations.start()`).
-- **Kill ttyds by port** (`kill_ttyd_on`, only if `/proc/<pid>/comm` is `ttyd`). An adopted
-  ttyd keeps its original argv; after changing ttyd's command, kill running ones —
-  restarting `zipper-web` doesn't.
-- **`sweep()` drops a ttyd whose session is gone** (or whose pane is a bare shell), so it
-  can't serve a new conversation under an old name. `reap_terminal()` does the same for the
-  dashboard's own terminal.
-- **Ask the pane's process, not `pane_current_command`.** During a tool call the foreground
-  is `bash`; trusting it killed two working conversations. `running_claude()` reads `/proc`,
-  and the sweep double-checks before ending anything.
-- **A row adopted from a running pane has no stated session id.** `detect_session()` infers
-  it (newest unclaimed transcript) and re-checks on every listing.
-
-## The chat list
-
-One row per conversation: a name and a light. **Yellow** working, **green** waiting,
-**grey** closed. Polled every 6s.
-
-- **Busy is read from Claude Code's status line** — `esc to interrupt` or the spinner, in the
-  bottom 14 lines, anchored on line starts, sticky for 25s so a blank frame doesn't flicker
-  green. Not the whole pane (anything that *prints* those words looked busy), and not
-  transcript writes (resuming writes too).
-- **Clicking a closed row selects it** and offers **reload conversation**. Resuming re-reads
-  the transcript at full price, so it's never a side effect. A page reload auto-opens the
-  top *live* conversation only.
-- **Order is the last message's timestamp** from the transcript — not the registry (misses
-  typed input) and not mtime (resuming appends untimestamped bookkeeping).
-- **Names come from Claude's `ai-title`**, falling back to the Discord thread name, then the
-  id. Titles are user-influenced: escape them (`chatEsc`).
-- The selected row isn't scrolled into view; a list moving under you is worse.
-
-### Usage meters
-
-Two bars under the list: the 5-hour and 7-day plan windows, amber at 70%, red at 90%. One
-line each — bar, percentage in a fixed column, reset time (local; bare time if today, weekday
-otherwise).
-
-From Anthropic's OAuth usage endpoint (`zipper/usage.py`), the same source as Claude Code's
-`/usage`; nothing local knows the denominator. `/api/usage` caches 5 minutes
-(`ZIPPER_USAGE_TTL`). The token is read from `~/.claude/.credentials.json` at call time and
-never stored; `Inbox/usage.json` holds percentages only. `_pct` hunts for the number and
-`normalise` drops unreadable windows — a blank meter beats a wrong one. A failed call shows
-the last good numbers dimmed; a 401 means Claude Code hasn't refreshed its token yet.
-
-### Copy and paste
-
-**Copy needs a secure context**, so the dashboard is also served by `tailscale serve` at
-`https://<machine>.<tailnet>.ts.net:8443` → nginx on `127.0.0.1:8899`. Plain http works but
-can't copy.
-
-- **Claude Code owns the selection**, not xterm: it copies into a **tmux buffer**. So the
-  page polls `/api/tmuxbuffer` and writes the clipboard **from inside the iframe**, the
-  focused document; if refused for want of a gesture, it writes on the next click or key.
-- In panes not running Claude Code, the xterm selection path is used (`term.getSelection()`,
-  written synchronously inside the event; `execCommand('copy')` as fallback). Ctrl/Cmd+C
-  copies only with a selection, so bare Ctrl-C still interrupts. On macOS both ttyd launches
-  set `macOptionClickForcesSelection` and `rightClickSelectsWord`.
-- **Images** go to `/api/pasteimage`, land in `<tmp>/zipper-pastes/` (last 40; png, jpeg,
-  gif, webp; ≤16MB), and the *path* is typed into the prompt.
-- **`/api/clipdebug`** reports browser-side failures to `journalctl -u zipper-web`. The
-  browser is the one thing the box can't test; keep it.
+**Leftover pane code.** `ttyd.py`, the tmux half of `convcore.py`/`convstate.py`, the Claude
+card (`home.claude_panel`, `TERM_JS`) and the `/t/<port>/` proxy are from the dashboard
+terminal, which nothing opens any more. Don't build on them.
 
 ## Discord conversations
 
@@ -278,25 +207,24 @@ One conversation per Discord thread, headless: `claude -p` over streaming JSON
 - **The session id is derived:** `uuid5(NS, thread_id)`. Nothing to fall out of sync; losing
   `conversations.json` costs timers and titles, not conversations. `--session-id` starts,
   `--resume` continues; the transcript on disk decides which.
-- **`ZIPPER_DISCORD_THREAD`** is set for Discord conversations only;
-  **`ZIPPER_CONVERSATION`** for all. Panes use `local-` ids and never get a thread.
+- **`ZIPPER_DISCORD_THREAD`** is set for every conversation turn (`convhead._env`), which
+  clears an inherited `ZIPPER_CONVERSATION`; that one marks a review job (`review.py`).
 - **Registry writes go through `convcore.mutate()`** (flock'd).
 - **Connectors and synced plugins are off by default** (Claude's user settings) and opted into
   per conversation: `zipper extras on|off|status [--thread]`, a registry flag that adds a
-  `--settings` overlay (`extras.py`). Headless: from the next message. Pane: on reopen.
+  `--settings` overlay (`extras.py`), from the next message.
 
 ### Forwarding replies
 
 `forward_reply.py` runs on `Stop`. It posts the turn's last assistant text to the thread **if
 any prompt in that turn** (including mid-turn `enqueue` rows) matches a delivery fingerprint
-from `note_delivery` (a set: 12 entries, 6 hours). Otherwise it was typed, and the terminal
-already shows the answer. So a session writes its reply once and never `discord send`s an
+from `note_delivery` (a set: 12 entries, 6 hours). Otherwise the turn didn't come from the
+thread, and the hook stays quiet. So a session writes its reply once and never `discord send`s an
 answer.
 
 The hook's rules:
 - **Always exit 0.** Exit 2 on `Stop` blocks the turn from ending — an outage would loop.
 - **Dedupe on the assistant message uuid.** It can fire twice; posting isn't idempotent.
-- **Skip `local-` ids.**
 - **Wait for the closing row.** `Stop` fires while the final message is still being written;
   reading too early finds an empty turn and the reply is lost for good.
 - **Log every decision** to `Inbox/forward.log`, including "decided this was typed".
@@ -332,8 +260,7 @@ reload, bookmarks and Back work. `/desk` redirects to `/chats`.
 The Chats tab (`zipper/web/desk.py` for the API, `tabs/chats.py` for the page) is a chat
 view of every thread conversation, for the operator at a computer. It is **not a second kind of conversation**: a
 desk message goes through `conversations.deliver(tid, text, 'desk')`, the same headless path
-as a Discord message, and a new desk conversation first opens a Discord thread to key on. No
-tmux pane is involved, so the pane/thread coupling in HISTORY.md (2026-09-17) stays gone.
+as a Discord message, and a new desk conversation first opens a Discord thread to key on.
 
 - Each desk message is mirrored into the thread first, `silent` (Discord's @silent), marked 🖥️.
   The thread's starter message and the status message are silent too.
@@ -488,8 +415,7 @@ expires the next message re-reads everything.
 
 Activity resets the clock (`last_active()`: newest of the registry stamp and transcript
 mtime) and clears the warned mark. **Idle is not `!alive()`** — a headless process exits after
-every turn, so the sweep asks about idle time, never tmux. `alive()` still means tmux
-everywhere else.
+every turn, so the sweep asks about idle time, never whether a process exists.
 
 **Nothing locks the vault between conversations.** Deliberate (2026-09-06). Don't work one
 project in two threads at once; if that becomes a problem, the lock belongs in `convcore.py`.
@@ -528,8 +454,8 @@ unticked rows (default 50; 0 is off), at most once per two hours after any pass,
 live conversation kept from committing is not retried every tick. systemd timers have no
 trigger.
 
-It never passes `--force` to `commit`. A conversation counts as live if it has a pane with
-Claude in it *or* a headless turn holding its lock (`convhead.turn_running`), so a pass
+It never passes `--force` to `commit`. A conversation counts as live while a headless turn
+holds its lock (`convhead.turn_running`), so a pass
 cannot sweep up edits a Discord conversation is in the middle of.
 
 ### The evening digest
