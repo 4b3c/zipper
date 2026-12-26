@@ -34,16 +34,16 @@ Dependencies are allowed where they earn their place; `requirements.txt` lists t
 | `zipper/metrics.py` | The numbers |
 | `zipper/runqueue.py` `views.py` | The queue, the saved queries |
 | `zipper/chat.py` | The Discord CLI |
-| `zipper/conversations.py` | Front door over `convcore.py` (identity, registry), `convhead.py` (headless Discord conversations), `ttyd.py` (a ttyd per pane), `convstate.py` (liveness, reaper) |
+| `zipper/conversations.py` | Front door over `convcore.py` (identity, registry), `convhead.py` (the headless conversations), `convstate.py` (liveness, reaper); `ttyd.py` is leftover pane code nothing opens |
 | `zipper/serve.py` + `zipper/web/` | The dashboard. `serve.py` is the entry point |
 | `zipper/web/cards.py` | The card framework: resolving `dashboard:`/`<scoop>:`/`vault:` cards, isolation, actions, the `ui` kit |
 | `scoops/dashboard/cards/`, `scoops/<name>/cards/` | Built-in cards, and cards a scoop brings |
-| `zipper/web/home.py` | The Dashboard tab's content and the built-in panels (week, day, queue, Claude, zipper) that cards wrap |
+| `zipper/web/home.py` | The Dashboard tab's content and the built-in panels (week, day, queue, zipper) that cards wrap |
 | `zipper/web/render.py` | The `/views`, `/tasks` and `/canvas` pages, and helpers `home.py` shares |
 | `zipper/web/shell.py`, `zipper/web/tabs/`, `zipper/web/theme.py` | The app: one page with four tabs (Dashboard, Chats, Files, Graph), each a module in `tabs/`, loaded when first opened; `theme.py` is the one palette and bar every page uses |
 | `zipper/web/desk.py`, `zipper/deskstate.py`, `desk_list.py`, `zipper/deskmarks.py` | The Chats tab's API: thread conversations, mirrored silently into Discord; presence decides whether a reply pings. Files (`files.py`) and the vault graph (`graph.py`) serve their tabs |
 | `zipper/titler.py` | After each turn, one Haiku call at a time: the conversation's title, needs-you, and settling quiet scheduled turns |
-| `zipper/web/js.py` `css.py` | `TERM_JS`/`TERM_CSS` drive the Claude card; the rest styles the list pages |
+| `zipper/web/js.py` `css.py` | Scripts and styles for the list pages (`TERM_JS`/`TERM_CSS` are the retired Claude card) |
 | `zipper/settings.py` `setup.py` | The vault's `settings.json`; `init`, the setup guide's assembly, the Stop hook |
 | `zipper/supervise.py` | `zipper run`: web, nginx, bot and the schedule where there is no systemd |
 | `zipper/code.py` | `zipper code` (proposing changes) and `zipper update` (taking them) |
@@ -102,8 +102,8 @@ suggested layout.
 
 ## 5. Working on the code
 
-- **Restart to deploy.** A page reload doesn't pick up Python changes: `systemctl restart
-  zipper-web`. Conversations survive (`KillMode=process`) — check `tmux ls` creation times.
+- **Restart to deploy.** A page reload doesn't pick up Python changes: `zipper restart
+  --when-idle`, so no running turn is cut off.
 - **Verify UI in a browser**, not in the HTML string: `python3 tests/shot.py [path] [out.png]
   [--click SELECTOR]` screenshots the page in headless Chromium and reports JS errors. Look
   at the picture.
@@ -143,17 +143,13 @@ API on `BOT_URL`. Nothing else imports `discord`.
 | closed | `claude -p --resume`, then delivered |
 | never spoken to | A new headless conversation, primed with the message |
 
-**Panes and threads never mix.** Discord conversations are headless `claude -p` processes;
-dashboard panes live under `local-` ids and carry no thread. Both `tmux_name` and
-`session_id` derive from the conversation id, so a pane with a thread id means two processes
-on one transcript and keyboard input forwarded to Discord. **Never give a pane a thread id.**
-A pane started before a restart keeps its old environment — compare `systemctl show -p
-ExecMainStartTimestamp` with the commit time before trusting a fix.
+**After a restart, check the fix is live**: compare `systemctl show -p
+ExecMainStartTimestamp zipper-web` with the commit time before trusting it.
 
 **Replies.** Messages arrive verbatim, untagged. `hooks/forward_reply.py` forwards the reply
 on `Stop` if *that turn's* input matches a delivery fingerprint (`note_delivery`).
-`ZIPPER_DISCORD_THREAD` (Discord only) and `ZIPPER_CONVERSATION` (both) say what kind of
-conversation this is, not where a given message came from. **Write one reply, to the
+`ZIPPER_DISCORD_THREAD` says which thread this conversation is, not where a given message
+came from. **Write one reply, to the
 terminal; never `discord send` an answer** — it posts twice.
 
 **Out of band** — a scheduled result, a long job finishing, an alert:

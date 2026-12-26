@@ -60,7 +60,7 @@ worth keeping into the vault; never put a `/tmp` path in a note.
 
 **Connectors are opt-in.** The claude.ai connectors (Gmail, Drive, Calendar...) are off by
 default. When a task needs one, run `zipper extras on`; it applies from the next Discord
-message (a pane needs reopening). Say so.
+message. Say so.
 
 **Restart yourself without asking:** `zipper restart --when-idle`.
 

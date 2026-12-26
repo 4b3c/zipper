@@ -15,9 +15,9 @@ EnvironmentFile=/opt/zipper/.env
 # root@<hostname> instead of zipper, and `git push` could not find the
 # credentials gh had stored.
 Environment=HOME=/root
-# Kill only python on restart. ttyd and the tmux server are its children, so
-# the default control-group kill takes the live Claude conversation down with
-# the service -- a restart looked like Discord disconnecting the dashboard.
+# Kill only python on restart. Each turn's `claude -p` runs in its own session
+# but in this unit's control group, so the default kill would take every
+# running turn down with the service.
 KillMode=process
 Restart=always
 RestartSec=5

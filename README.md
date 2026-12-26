@@ -296,7 +296,7 @@ into `.env` and Claude only learns that it was saved (`--tty` asks in a terminal
 gateway, each paired with its own server. Zippers on a shared Docker network can
 message each other through the peers scoop (port 8898, `/api/msg` only).
 
-**Without Docker:** `pip install -r requirements.txt` (plus git, tmux, ttyd and `claude`),
+**Without Docker:** `pip install -r requirements.txt` (plus git and `claude`),
 then `zipper run` — or the systemd units in `deploy/`.
 
 ### The host
@@ -332,8 +332,8 @@ zipper-pass.timer        09:00 and 21:00 bookkeeping pass
 zipper-digest.timer      19:00 digest
 ```
 
-- **`zipper-web.service` needs `KillMode=process`.** Otherwise a restart kills ttyd and tmux
-  with it, and every open conversation. Check `tmux ls` after a restart.
+- **`zipper-web.service` needs `KillMode=process`.** Turns run in their own session, but the
+  default control-group kill would still take every running `claude -p` down with a restart.
 - **Bind to loopback or a tailnet address, never `0.0.0.0`.** Nothing is authenticated, and
   it can start a shell.
 
