@@ -38,6 +38,8 @@ a{color:var(--accent)}
 #top{padding:10px 18px;border-bottom:1px solid var(--line);display:flex;gap:10px;align-items:center;min-height:46px}
 #top .title{flex:1;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 #top .state{font-size:13px;color:var(--dim)}
+#top .cache{font-size:13px;color:var(--dim);white-space:nowrap}
+#top .cache.soon{color:var(--warn)}
 #log{flex:1;overflow-y:auto;padding:16px 18px 24px;overflow-anchor:none}
 #log .inner{max-width:860px;margin:0 auto}
 .msg{margin:14px 0}
@@ -454,7 +456,7 @@ HTML = ('<aside id="side"><div class="shead"><b>Chats</b>'
         '<button id="new" title="New conversation (c)">+ New</button></div>'
         '<div id="list"></div><div id="settled" class="closed"></div></aside>'
         '<div id="chatwrap"><main id="main"><div id="top"><button id="menu">&#9776;</button>'
-        '<span class="title"></span><span class="state"></span>'
+        '<span class="title"></span><span class="cache" title="The prompt cache: a reply before it expires is cheap; after, the whole conversation is re-read"></span><span class="state"></span>'
         '<button id="stop" style="display:none">Stop</button></div>'
         '<div id="log"><div class="inner"></div></div><div id="err"></div>'
         '<div id="status"><div class="inner"></div></div>'

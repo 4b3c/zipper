@@ -1,16 +1,26 @@
-"""The desk's sidebar: every thread conversation, on one of five shelves.
+"""The Chats sidebar: every thread conversation, on one of seven shelves.
 
     pinned    his pins, in the order he pinned them
     working   a turn is running; newest message first
-    active    the rest, by when each last came back: his last message (either
-              door), the last turn's end, or the titler marking it needs-you,
-              whichever is latest
+    unread    its prompt cache is still warm and there is a reply he has not
+              opened (or he marked it unread); newest first
+    read      its cache is still warm and he has seen everything in it
+    active    its cache has expired, read or not, by when it last came back: his
+              last message (either door), the last turn's end, or the titler
+              marking it needs-you, whichever is latest
     snoozed   a manual snooze, or a pending timed `zipper later` wakeup; by wake time
     settled   his mark-done, a quiet scheduled turn (`zipper/titler.py`), or a day
               with nothing new (QUIET); newest first
 
-Work still going after the turn ended keeps a thread on Active, over settled and
-over a `later` wakeup, with its own dot and a line saying what (`background`):
+**Warm** means the conversation's prompt cache is still alive: less than
+`convcore.IDLE_EXPIRY` (an hour) since its last turn. That is the window where a
+reply is cheap, so the two shelves inside it say whether he still owes it a
+look; once it is cold it is just Active, until a quiet day settles it. Each row
+carries `expires` (epoch seconds, 0 when cold) so the page can count it down, as
+the Discord thread's own "cache expires in ~5m" notice does.
+
+Work still going after the turn ended keeps a thread off Settled (on Unread or
+Read while warm, Active after), over settled and over a `later` wakeup, with its own dot and a line saying what (`background`):
 a code review the thread asked for, a `zipper later --after` watching a command,
 or a subagent still writing its transcript. Only his own timed snooze and his
 pins outrank it. Each is read from the record that owns it, never copied.
@@ -41,8 +51,8 @@ AGENT_QUIET = 120    # a subagent transcript untouched this long is not running
 QUIET = 86400        # a day with nothing new settles a thread
 ACTIVE_PAGE = 40
 SETTLED_PAGE = 10
-SHELVES = (('pinned', 'Pinned'), ('working', 'Working'), ('active', 'Active'),
-           ('snoozed', 'Snoozed'), ('settled', 'Settled'))
+SHELVES = (('pinned', 'Pinned'), ('working', 'Working'), ('unread', 'Unread'), ('read', 'Read'),
+           ('active', 'Active'), ('snoozed', 'Snoozed'), ('settled', 'Settled'))
 
 
 def _num(v):
@@ -126,6 +136,11 @@ def place(row, rec, job, running, now):
     asked = _num(rec.get('needs_at')) if rec.get('needs') else 0
     came = max(_num(rec.get('msg_at')), turn_end, woke, asked, _num(row.get('last')),
                _num(rec.get('kept_at')))
+    # The cache lives from the last turn, whichever door it came through.
+    warm_at = max(turn_end, _num(row.get('last')))
+    expires = warm_at + convcore.IDLE_EXPIRY if warm_at else 0
+    warm = expires > now
+    fresh = 'unread' if (unseen or rec.get('unread')) and not running else 'read'
     out = {'thread_id': tid, 'title': row.get('title') or 'conversation',
            'desk': bool(row.get('desk')), 'tokens': row.get('tokens') or 0,
            'pinned': bool(rec.get('pinned_at')), 'settled': bool(rec.get('settled_at')),
@@ -133,7 +148,7 @@ def place(row, rec, job, running, now):
            'needs': bool(rec.get('needs')),
            'failed': (rec.get('failed') or row.get('error') or '') if not running else '',
            'unseen': unseen and not running, 'wake': None, 'note': '', 'after': '',
-           'background': row.get('background') or ''}
+           'background': row.get('background') or '', 'expires': expires if warm else 0}
     bg = out['background'] and not running
     if rec.get('pinned_at'):
         shelf, key = 'pinned', _num(rec['pinned_at'])
@@ -143,12 +158,14 @@ def place(row, rec, job, running, now):
         shelf, key = 'snoozed', snooze
         out['wake'] = snooze
     elif bg:
-        shelf, key = 'active', -came
+        shelf, key = (fresh if warm else 'active'), -came
     elif rec.get('settled_at'):
         shelf, key = 'settled', -_num(rec['settled_at'])
     elif job:
         shelf, key = 'snoozed', job['due'] if job['due'] is not None else float('inf')
         out.update(wake=job['due'], note=job['note'][:200], after=job['after'][:120])
+    elif warm:
+        shelf, key = fresh, -came
     elif came and now - came >= QUIET and not rec.get('unread'):
         shelf, key = 'settled', -(came + QUIET)
         out['settled'] = True

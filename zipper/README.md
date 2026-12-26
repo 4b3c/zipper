@@ -399,11 +399,16 @@ tmux pane is involved, so the pane/thread coupling in HISTORY.md (2026-09-17) st
   page polls with its `sig` every 20 s. The layout runs in the page (springs, Barnes-Hut
   repulsion, a centre pull, cooling to a stop); a click opens the note in Files, **Local**
   shows the open file's neighbourhood. Settings live in the browser's localStorage.
-- **The sidebar** (`desk_list.py`, UI in `tabs/chats_side.py`) puts every thread on one of five
+- **The sidebar** (`desk_list.py`, UI in `tabs/chats_side.py`) puts every thread on one of seven
   shelves, top to bottom. **Pinned**, in pin order. **Working**: a turn is running (or ended
-  under 2 s ago), newest message first. **Active**: everything else, by when it last came
-  back, meaning his last message from either door, the last turn's end, or the titler marking
-  it needs-you, whichever is latest.
+  under 2 s ago), newest message first. **Unread** and **Read** hold threads whose prompt cache
+  is still warm (under `convcore.IDLE_EXPIRY`, an hour, since the last turn from either door):
+  Unread while there is a reply he has not opened or he marked it unread, tinted and bold,
+  Read once he has. Each row counts the cache down ("cache 23m", amber under ten minutes), and
+  the open conversation's header says "cache expires in ~Nm" or "cache expired", the same
+  hour the Discord thread's notice is about. **Active**: cold threads, read or not, by when
+  each last came back, meaning his last message from either door, the last turn's end, or
+  the titler marking it needs-you, whichever is latest.
   **Snoozed**: a manual snooze, or a pending `zipper later` wakeup (read from later's own jobs,
   with its note), by wake time. **Settled**: his mark-done, a scheduled turn the titler found
   quiet, or a day with nothing new (`desk_list.QUIET`, derived on read, never for an amber or
