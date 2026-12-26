@@ -9,6 +9,7 @@ lines, which meant no part of it could be read without loading all of it.
 from .base import *
 from .base import core, conversations, metrics, usage
 from .css import CSS
+from . import theme
 from .js import TICKJS
 from .conv import _queue_prompt, current_conversation
 from .data import flags, monday_of, ranked, today_split, week_canvas
@@ -292,12 +293,12 @@ def _views_page(page_key):
     stamp = blob.get('generated', '')[:16].replace('T', ' ')
     return """<!doctype html><html lang="en"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1"><title>%s</title>
-<style>%s</style></head><body><div class="wrap">
+<style>%s</style></head><body>%s<div class="wrap">
 <h1>%s</h1><p class="sub">%s</p>
-<p class="sub vnavbar"><a class="plain" href="/">&larr; today</a> &middot; %s</p>
+<p class="sub vnavbar">%s</p>
 %s
 <footer><div class="fresh">computed %s &middot; <code>zipper views</code></div></footer>
-</div></body></html>""" % (esc(page['title']), CSS, esc(page['title']),
+</div></body></html>""" % (esc(page['title']), CSS, theme.bar(), esc(page['title']),
                            esc(page['note']), nav, ''.join(cards), esc(stamp))
 
 
@@ -311,8 +312,7 @@ def _list_page(kind):
     body = _side(items, 'Nothing here.', detail=True)
     return """<!doctype html><html lang="en"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1"><title>%s</title>
-<style>%s</style></head><body><div class="wrap">
+<style>%s</style></head><body>%s<div class="wrap">
 <h1>%s <span class="sub">&middot; %d</span></h1>
-<p class="sub"><a class="plain" href="/">&larr; back to today</a></p>
 <div class="card">%s</div>
-</div><script>%s</script></body></html>""" % (label, CSS, label, len(items), body, TICKJS)
+</div><script>%s</script></body></html>""" % (label, CSS, theme.bar(), label, len(items), body, TICKJS)

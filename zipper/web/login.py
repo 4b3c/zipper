@@ -11,6 +11,8 @@ store to lose, and changing ZIPPER_TERM_CRED signs every browser out.
 """
 import hashlib, hmac, html, time, urllib.parse
 
+from . import theme
+
 from .. import core
 
 COOKIE = 'zipper_session'
@@ -104,21 +106,17 @@ def page(nxt='/', error=''):
 <html lang="en"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Sign in · Zipper</title>
-<style>
-  :root { color-scheme: dark; }
-  body { margin: 0; min-height: 100vh; display: grid; place-items: center;
-         background: #0f1115; color: #e6e6e6;
-         font: 15px/1.4 -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif; }
-  form { width: 300px; padding: 28px; border-radius: 12px; background: #171a21;
-         border: 1px solid #262b36; display: flex; flex-direction: column; gap: 12px; }
+<style>%s
+  body { min-height: 100vh; display: grid; place-items: center; }
+  form { width: 300px; padding: 28px; border-radius: 10px; background: var(--card);
+         border: 1px solid var(--line); display: flex; flex-direction: column; gap: 12px; }
   h1 { margin: 0 0 6px; font-size: 20px; font-weight: 600; }
-  label { display: flex; flex-direction: column; gap: 5px; font-size: 13px; color: #9aa3b2; }
-  input { padding: 9px 11px; border-radius: 8px; border: 1px solid #2c3240;
-          background: #0f1115; color: #e6e6e6; font-size: 15px; }
-  input:focus { outline: none; border-color: #5b8def; }
-  button { margin-top: 6px; padding: 10px; border: 0; border-radius: 8px;
-           background: #5b8def; color: white; font-size: 15px; font-weight: 600; cursor: pointer; }
-  .err { margin: 0; color: #f27a7a; font-size: 13px; }
+  label { display: flex; flex-direction: column; gap: 5px; font-size: 13px; color: var(--dim); }
+  input { padding: 8px 10px; border-radius: 6px; border: 1px solid var(--line);
+          background: var(--bg); color: var(--fg); font: inherit; }
+  input:focus { outline: none; border-color: var(--dim); }
+  button { margin-top: 6px; padding: 8px; background: var(--sel); font-weight: 600; }
+  .err { margin: 0; color: var(--warn); font-size: 13px; }
 </style></head>
 <body>
 <form method="post" action="/login">
@@ -131,4 +129,4 @@ def page(nxt='/', error=''):
     <input type="password" name="password" id="password" autocomplete="current-password" required></label>
   <button type="submit">Sign in</button>
 </form>
-</body></html>''' % (err, html.escape(safe_next(nxt), quote=True))
+</body></html>''' % (theme.PALETTE + theme.BASE, err, html.escape(safe_next(nxt), quote=True))

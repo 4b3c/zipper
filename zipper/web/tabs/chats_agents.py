@@ -175,7 +175,7 @@ async function pollAgent(a){
 
 setInterval(() => {
   for (let i = AGENTS.length - 1; i >= 0; i--) if (!AGENTS[i].b.isConnected) AGENTS.splice(i, 1);
-  if (document.visibilityState !== 'visible') return;
+  if (!tabOn('chats')) return;
   AGENTS.forEach(a => {
     // A turn that has ended cannot have an agent still working: it died with the process.
     if (!a.done && a.stream === S.stream && S.offset >= 0 && !S.running && a.polls > 1) { a.state = 'stopped'; a.done = true; }

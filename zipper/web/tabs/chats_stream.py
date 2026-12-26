@@ -9,14 +9,14 @@ kinds of work get a block of their own, since he wants to see them at a glance:
   (`/api/desk/review`) and draws the tester's own transcript inside it, with the
   same blocks, live, until the verdict.
 - **Agents**: each `Agent` call, following the subagent's own transcript
-  (`desk_agents_ui.py`).
+  (`chats_agents.py`).
 
 A prompt zipper wrote rather than him (a pass, a topic run or check, a peer's report,
 a wakeup, a review verdict: `desk_origin.py`) is a collapsed block under a one-line
 title, and any words of his inside it follow as his message. This script runs before the chat script and, inside its functions, uses its
 `$`, `api`, `esc` and `md`.
 """
-from .desk_agents_ui import AGENT_CSS, AGENT_JS
+from .chats_agents import AGENT_CSS, AGENT_JS
 
 STREAM_CSS = r"""
 .blk{margin:8px 0;font-size:13.5px;color:var(--dim);border:1px solid var(--line);border-radius:8px;background:var(--card);padding:0 12px}
@@ -273,5 +273,5 @@ async function pollReview(r){
     }
   } catch (e) {} finally { r.busy = false; if (typeof busy === 'function') busy(S.running); }
 }
-setInterval(() => { if (document.visibilityState === 'visible') REVIEWS.forEach(pollReview); }, 2500);
+setInterval(() => { if (tabOn('chats')) REVIEWS.forEach(pollReview); }, 2500);
 """ + AGENT_JS

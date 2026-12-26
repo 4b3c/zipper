@@ -5,8 +5,8 @@ them and sends his choices back (`/api/desk/mark`). Snooze times are computed
 here, in the browser's timezone, and sent as an absolute timestamp, because the
 browser is where his clock is.
 
-Loaded before the chat script, so it only declares: `S`, `$` and `api` belong to
-the chat script and are read at call time, never at load.
+Loaded before the chat script, so it only declares: `S` and `PEEK` belong to the
+chat script and are read at call time, never at load; `$` and `api` are `common.py`'s.
 """
 
 SIDE_CSS = r"""
@@ -129,7 +129,7 @@ async function loadList(){
 // just marked unread is held until he opens one again, or the next beat would
 // mark it read under him.
 function seenNow(){
-  if (S.tid && S.tid !== SIDE.hold && document.visibilityState === 'visible')
+  if (S.tid && S.tid !== SIDE.hold && tabOn('chats'))
     api('/api/desk/presence', {thread_id: S.tid, here: true, seen: true});
 }
 
@@ -161,7 +161,7 @@ function openMenu(tid, x, y){
   const lab = document.createElement('div'); lab.className = 'lab'; lab.textContent = 'Snooze until'; m.appendChild(lab);
   presets().forEach(([l, t], i) => m.appendChild(b(l, String(i + 1), () => act(tid, 'snooze', t))));
   if (c.snoozed) m.appendChild(b('Unsnooze', '0', () => act(tid, 'unsnooze')));
-  document.body.appendChild(m);
+  $('#tab-chats').appendChild(m);
   const r = m.getBoundingClientRect();
   m.style.left = Math.max(4, Math.min(x, innerWidth - r.width - 8)) + 'px';
   m.style.top = Math.max(4, Math.min(y, innerHeight - r.height - 8)) + 'px';
@@ -196,7 +196,7 @@ function toast(text, canUndo){
   $('#toast')?.remove(); clearTimeout(SIDE.toastT);
   const t = document.createElement('div'); t.id = 'toast'; t.textContent = text;
   if (canUndo) { const u = document.createElement('button'); u.textContent = 'Undo'; u.onclick = undo; t.appendChild(u); }
-  document.body.appendChild(t);
+  $('#tab-chats').appendChild(t);
   SIDE.toastT = setTimeout(() => t.remove(), 6000);
 }
 
@@ -210,7 +210,7 @@ function help(){
   o.innerHTML = '<div class="box"><h3>Shortcuts</h3>' + KEYS.map(([k, w]) => '<div><span>' + esc(w) + '</span><kbd>' + esc(k) + '</kbd></div>').join('')
     + '<p>Esc leaves the message box. While typing, add Alt+Shift: Alt+Shift+E, P, S, U, Z. Alt+↑/↓ work everywhere. Right-click a conversation for the same menu.</p></div>';
   o.onclick = () => o.remove();
-  document.body.appendChild(o);
+  $('#tab-chats').appendChild(o);
 }
 
 function step(dir){
@@ -237,10 +237,12 @@ function sideKey(k){
 }
 
 document.addEventListener('keydown', e => {
+  if (TAB.cur !== 'chats') return;      // the shortcuts belong to this tab
   const typing = !!(e.target.closest && e.target.closest('textarea,input,select,[contenteditable]'));
   if (e.key === 'Escape') {
     // Esc in the message box hands the keyboard to the shortcuts.
     if (!SIDE.menu && !$('#keys') && typing) e.target.blur();
+    else if (!SIDE.menu && !$('#keys') && PEEK.d) unpeek();
     closeMenu(); $('#keys')?.remove(); return;
   }
   if (e.altKey && !e.ctrlKey && !e.metaKey && !e.shiftKey && (e.key === 'ArrowDown' || e.key === 'ArrowUp')) {

@@ -91,7 +91,7 @@ def _harness(text):
     """A subagent's hand-back or a background task's notification, as an item; else None.
 
     Both reach the parent as queued prompts. On the desk they belong to the agent
-    block they are about (desk_stream_ui.py), not in the chat as his messages.
+    block they are about (tabs/chats_stream.py), not in the chat as his messages.
     """
     s = text.lstrip()
     m = HANDBACK_RE.match(s)
@@ -190,7 +190,7 @@ def _items(row):
             it = {'kind': 'tool', 'id': b.get('id'), 'name': b.get('name') or 'tool',
                   'summary': _summary(b.get('name'), inp),
                   # The command itself, so the page can tell a test run or a
-                  # code review from any other command (desk_stream_ui.py).
+                  # code review from any other command (tabs/chats_stream.py).
                   'cmd': (inp.get('command') or '')[:2000] if isinstance(inp.get('command'), str) else '',
                   'input': _clip(b.get('input') or {})}
             if it['name'] in ('Agent', 'Task'):
@@ -645,14 +645,22 @@ def _accept(tid, text, topic, mirror):
 # ---------------------------------------------------------------- routes
 
 def get(handler):
-    """GET /desk and /api/desk/*. True if handled."""
+    """GET /api/desk/*. True if handled. The page itself is the app's Chats tab (shell.py)."""
     path, _, query = handler.path.partition('?')
     q = urllib.parse.parse_qs(query)
     if files.get(handler) or graph.get(handler):
         return True
-    if path == '/desk':
-        from .desk_ui import page
-        handler._send(200, page())
+    if path == '/api/desk/unseen':
+        # The app's Chats badge (shell.py): replies not yet seen that came in
+        # after `since`, when he last left the Chats tab.
+        try:
+            since = float((q.get('since') or ['0'])[0])
+        except ValueError:
+            since = 0.0
+        d = rows()
+        n = sum(1 for sh in d['shelves'] if sh['key'] != 'settled' for r in sh['rows']
+                if r.get('unseen') and (r.get('at') or 0) > since)
+        handler._send(200, json.dumps({'n': n}), 'application/json')
     elif path == '/api/desk/stats':
         from .desk_stats import html
         handler._send(200, json.dumps({'html': html()}), 'application/json')

@@ -6,11 +6,13 @@ he is sitting in front of the dashboard. The reply that should buzz is the one
 that finishes after he has walked away -- that is the only moment a phone
 notification is worth anything.
 
-The page reports presence every 15 seconds for as long as it is open, whether or
-not the tab is in front: switching to another tab or app is not leaving (he asked
-for that on 2026-12-13; an instant "away" was logic for a problem nobody had).
-Leaving is the heartbeat stopping -- the tab closed, the laptop shut, the network
-gone -- and it counts after `AWAY_AFTER` seconds of silence.
+The page reports presence every 15 seconds while its Chats tab is the one in
+front, whether or not the browser window is: switching to another browser tab or
+app is not leaving (he asked for that on 2026-12-13). Switching to another tab of
+the app is, and the page says so at once (`mark(tid, False)`), because a reply he
+cannot see from the Dashboard should reach his phone. Otherwise leaving is the
+heartbeat stopping -- the page closed, the laptop shut, the network gone -- and
+it counts after `AWAY_AFTER` seconds of silence.
 
 Kept outside `zipper/web/` because the Stop hook reads it, and the hook must not
 import the dashboard.

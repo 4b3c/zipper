@@ -9,6 +9,21 @@ tense.
 
 ---
 
+## 2026-12-26 — the desk and the dashboard became one page
+
+`/` (the dashboard) and `/desk` (Chats, Files and Graph as toggles, any mix side by side)
+were two pages with two palettes, and the desk's three halves could all be on at once. He
+wanted one app: four tabs, one in front at a time. The side-by-side case that mattered, a
+file next to the chat, became the chat's own peek pane. The desk's single script, whose
+halves borrowed each other's helpers, was split into `zipper/web/tabs/` with the shared
+helpers in `tabs/common.py`, so a tab can load without the others.
+
+Presence changed with it: being on another tab of the app now counts as away at once, where
+before only a closed page did (90 s of silence). A reply he can't see from the Dashboard
+should ping his phone.
+
+---
+
 ## 2026-11-17 — every zipper goes through a gateway
 
 - **A zipper used to run its own bot with the real token in its `.env`**, and the shared
