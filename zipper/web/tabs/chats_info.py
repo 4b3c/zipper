@@ -32,7 +32,9 @@ INFO_CSS = r"""
 #info .bar.warn > i{background:var(--warn)} #info .bar.ok > i{background:var(--ok)}
 #info code{font:12px var(--mono)}
 #info .status{display:flex;gap:9px;align-items:flex-start;border:1px solid var(--line);border-radius:8px;background:var(--card);padding:9px 11px;margin-bottom:12px}
-#info .status .sdot{width:9px;height:9px;border-radius:50%;flex:none;margin-top:5px;background:var(--line)}
+/* Size only: the colours are the sidebar's .sdot.<state> rules, which an id here would outrank. */
+#info .status .sdot{width:9px;height:9px;border-radius:50%;flex:none;margin-top:5px}
+.sdot.idle{background:var(--line)}
 #info .status b{display:block;font-size:14.5px;font-weight:600}
 #info .status span{font-size:12px;color:var(--dim)}
 #info .cdown{font-variant-numeric:tabular-nums}
@@ -103,10 +105,10 @@ function infoStatus(r){
   if (c.working) return ['working', 'Working', c.background || 'Zipper is on it'];
   if (c.failed) return ['failed', 'Last turn failed', c.failed];
   if (c.needs) return ['needs', 'Needs you', 'It asked you something'];
-  if (c.snoozed) return ['', 'Snoozed', r.wake || (c.wake ? 'until ' + shortWhen(c.wake) : '')];
-  if (c.settled) return ['', 'Settled', ''];
+  if (c.snoozed) return ['idle', 'Snoozed', r.wake || (c.wake ? 'until ' + shortWhen(c.wake) : '')];
+  if (c.settled) return ['idle', 'Settled', ''];
   if (bg) return ['bg', 'Waiting for you', 'While ' + c.background];
-  if (r.wake) return ['', 'Waiting for you', 'It ' + r.wake];
+  if (r.wake) return ['idle', 'Waiting for you', 'It ' + r.wake];
   return ['unseen', 'Waiting for you', ''];
 }
 // The cache, counted down to the second from the list row's `expires` (server time).
