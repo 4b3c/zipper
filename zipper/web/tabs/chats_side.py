@@ -219,15 +219,21 @@ function toast(text, canUndo){
   SIDE.toastT = setTimeout(() => t.remove(), 6000);
 }
 
-const KEYS = [['j  /  Alt+↓', 'Next conversation'], ['k  /  Alt+↑', 'Previous conversation'],
-  ['e', 'Settle or unsettle'], ['p', 'Pin or unpin'], ['s', 'Snooze: then 1–5, or 0 to unsnooze'],
-  ['u', 'Mark unread'], ['c', 'New conversation'], ['z  /  Ctrl+Z', 'Undo the last sidebar action'],
-  ['?', 'This list'], ['Esc', 'Close a menu']];
+// Every shortcut holds Ctrl (⌘ on a Mac), so a key typed into the message box is
+// always just a letter, and a stray letter with the box unfocused does nothing.
+// Only ⌘ on a Mac: there Ctrl+E and Ctrl+K are the text box's own line keys. C is
+// copy, so a new conversation is O.
+const MAC = /Mac|iPhone|iPad/.test(navigator.userAgentData?.platform || navigator.platform || '');
+const MOD = MAC ? '⌘' : 'Ctrl+';
+const KEYS = [[MOD + 'J  /  Alt+↓', 'Next conversation'], [MOD + 'K  /  Alt+↑', 'Previous conversation'],
+  [MOD + 'E', 'Settle or unsettle'], [MOD + 'P', 'Pin or unpin'], [MOD + 'S', 'Snooze: then 1–5, or 0 to unsnooze'],
+  [MOD + 'U', 'Mark unread'], [MOD + 'O', 'New conversation'], [MOD + 'Z', 'Undo the last sidebar action (outside the message box)'],
+  [MOD + '/', 'This list'], ['Esc', 'Close a menu, or leave the message box']];
 function help(){
   if ($('#keys')) { $('#keys').remove(); return; }
   const o = document.createElement('div'); o.id = 'keys';
   o.innerHTML = '<div class="box"><h3>Shortcuts</h3>' + KEYS.map(([k, w]) => '<div><span>' + esc(w) + '</span><kbd>' + esc(k) + '</kbd></div>').join('')
-    + '<p>Esc leaves the message box. While typing, add Alt+Shift: Alt+Shift+E, P, S, U, Z. Alt+↑/↓ work everywhere. Right-click a conversation for the same menu.</p></div>';
+    + '<p>They work while you type, too, except ' + MOD + 'Z, which undoes your typing there. Right-click a conversation for the same menu.</p></div>';
   o.onclick = () => o.remove();
   $('#tab-chats').appendChild(o);
 }
@@ -243,9 +249,9 @@ function sideKey(k){
   const c = SIDE.rows[S.tid];
   if (k === 'j') step(1);
   else if (k === 'k') step(-1);
-  else if (k === 'c') $('#new').click();
+  else if (k === 'o') $('#new').click();
   else if (k === 'z') undo();
-  else if (k === '?') help();
+  else if (k === '/') help();
   else if (!c) return false;
   else if (k === 'e') act(S.tid, c.settled ? 'unsettle' : 'settle');
   else if (k === 'p') act(S.tid, c.pinned ? 'unpin' : 'pin');
@@ -267,22 +273,20 @@ document.addEventListener('keydown', e => {
   if (e.altKey && !e.ctrlKey && !e.metaKey && !e.shiftKey && (e.key === 'ArrowDown' || e.key === 'ArrowUp')) {
     e.preventDefault(); step(e.key === 'ArrowDown' ? 1 : -1); return;
   }
-  if (e.altKey && e.shiftKey && !e.ctrlKey && !e.metaKey) {
-    const k = {KeyE: 'e', KeyP: 'p', KeyS: 's', KeyU: 'u', KeyZ: 'z'}[e.code];
-    if (k && sideKey(k)) e.preventDefault();
-    return;
-  }
-  if (typing) return;
-  if ((e.ctrlKey || e.metaKey) && !e.shiftKey && !e.altKey && e.key.toLowerCase() === 'z') { e.preventDefault(); undo(); return; }
-  if (e.ctrlKey || e.metaKey || e.altKey) return;
-  if (SIDE.menu && /^[0-5]$/.test(e.key)) {
+  // The snooze menu is open: its digits, wherever the focus is.
+  if (SIDE.menu && !e.ctrlKey && !e.metaKey && !e.altKey && /^[0-5]$/.test(e.key)) {
     const tid = SIDE.menu, p = presets()[+e.key - 1];
     e.preventDefault();
     if (e.key === '0') { if (SIDE.rows[tid]?.snoozed) act(tid, 'unsnooze'); }
     else act(tid, 'snooze', p[1]);
     return;
   }
-  if (sideKey(e.key)) e.preventDefault();
+  const mod = MAC ? e.metaKey && !e.ctrlKey : e.ctrlKey && !e.metaKey;
+  if (!mod || e.altKey || e.shiftKey) return;
+  const k = e.key.toLowerCase();
+  if (k === 'z' && typing) return;      // the box's own undo
+  // Ours even when there is nothing to act on, so ⌘S never saves the page or ⌘P prints it.
+  if ('jkepsuoz/'.includes(k) && k.length === 1) { e.preventDefault(); sideKey(k); }
 });
 
 document.addEventListener('click', e => { if (!e.target.closest('#rowmenu')) closeMenu(); });
