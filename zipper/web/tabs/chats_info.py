@@ -44,6 +44,7 @@ INFO_CSS = r"""
 #info .meter{margin:10px 0}
 #info .meter .lbl{display:flex;justify-content:space-between;font-size:12px;color:var(--dim)}
 #info .meter .lbl b{color:var(--fg);font-weight:600}
+#info .meter .lbl b.bad{color:var(--warn)}      /* the cache under ten minutes: must outrank the rule above */
 #info .tiles{display:grid;grid-template-columns:1fr 1fr;gap:6px;margin:12px 0}
 #info .tile{border:1px solid var(--line);border-radius:8px;padding:7px 9px;background:var(--card)}
 #info .tile b{display:block;font-size:17px;font-weight:600}
