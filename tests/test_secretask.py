@@ -200,6 +200,65 @@ class SecretFormTest(unittest.IsolatedAsyncioTestCase):
         said = google.save_pasted('http://localhost/?error=access_denied')
         self.assertIn('access_denied', said)
 
+    async def test_the_desk_answers_the_same_ask_once(self):
+        nonce = secretask.new_ask(555, 'KEY', 'k', 'env')
+        secretask.set_message(nonce, 42)
+        # From another conversation's page: refused, and still open.
+        self.assertEqual(secretask.claim(nonce, 'v', '556')[0], None)
+        self.assertIsNotNone(secretask.peek(nonce))
+        _, why = secretask.claim(nonce, 'a\nB=1', '555')
+        self.assertIn('line break', why)
+        self.assertIsNotNone(secretask.peek(nonce))
+        edits = []
+
+        async def edit(**kw):
+            edits.append(kw)
+
+        async def fetch(mid):
+            self.assertEqual(mid, 42)
+            return types.SimpleNamespace(edit=edit)
+
+        async def thread(tid):
+            return types.SimpleNamespace(fetch_message=fetch)
+        ask, why = secretask.claim(nonce, ' desk-value ', '555')
+        self.assertIsNone(why)
+        with mock.patch.object(bc, 'resolve_thread', thread):
+            await secretask.finish(ask, ask.pop('value'))
+        with open(self.env) as fh:
+            self.assertIn('KEY=desk-value', fh.read())
+        self.assertIsNone(edits[0]['view'])                         # Discord's button gone
+        self.assertNotIn('desk-value', self.told[0][0])
+        # Discord after the desk: told, not saved again.
+        btn, _ = await self.tap_and_submit(nonce, 'late')
+        self.assertIsNone(btn.response.modal)
+        with open(self.env) as fh:
+            self.assertNotIn('late', fh.read())
+
+    async def test_a_new_ask_replaces_the_open_one_for_the_same_thing(self):
+        from zipper.web import desk_secret
+        old = secretask.new_ask(555, 'KEY', 'k', 'env')
+        secretask.set_message(old, 41)
+        other = secretask.new_ask(555, 'OTHER', 'o', 'env')
+        replaced = []
+        new = secretask.new_ask(555, 'KEY', 'k', 'env', replaced)
+        self.assertEqual(replaced, ['41'])
+        self.assertIsNone(secretask.claim(old, 'v', '555')[0])     # the old form takes nothing
+        self.assertIsNotNone(secretask.peek(other))                # a different name is untouched
+        with mock.patch.object(desk_secret, 'PATH', secretask.PATH):
+            got = {a['nonce']: a['state'] for a in desk_secret.asks('555')}
+        self.assertEqual(got, {old: 'replaced', other: 'open', new: 'open'})
+
+    async def test_the_desk_lists_asks_without_values(self):
+        from zipper.web import desk_secret
+        nonce = secretask.new_ask(555, 'KEY', 'Key', 'env')
+        secretask.new_ask(556, 'OTHER', 'o', 'env')
+        with mock.patch.object(desk_secret, 'PATH', secretask.PATH):
+            got = desk_secret.asks('555')
+            self.assertEqual([(a['nonce'], a['name'], a['state']) for a in got], [(nonce, 'KEY', 'open')])
+            ask, _ = secretask.claim(nonce, 'v', '555')
+            self.assertEqual(desk_secret.asks('555')[0]['state'], 'saved')
+            self.assertNotIn('v', json.dumps([sorted(a) for a in desk_secret.asks('555')]))
+
     def test_asks_are_checked(self):
         self.assertIsNone(secretask.check('google', 'google'))
         self.assertIsNotNone(secretask.check('OTHER', 'google'))

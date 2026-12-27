@@ -209,11 +209,12 @@ on, how often each one pulls (`scoops.<name>.poll_minutes`), their options, and 
 if the dashboard is on — its cards (`scoops.dashboard.rows`). Change it with
 `zipper settings set` or `zipper scoop enable|disable`; secrets never go in it.
 
-**A secret never passes through a chat.** In a Discord conversation, run
-`zipper secret NAME --discord "what it is"` (with `--calendar` for an iCal link, NAME then
-being its label) and end your turn: it posts a button that opens a private form, the value
-goes straight to `.env` or the calendar, and you are told only that it was saved. At the
-dashboard, `zipper secret NAME` gives a one-time page. Never ask for one to be pasted.
+**A secret never passes through a chat.** In any conversation, from Discord or the
+dashboard's Chats tab, run `zipper secret NAME --discord "what it is"` (with `--calendar`
+for an iCal link, NAME then being its label) and end your turn: it posts a button in the
+Discord thread and draws the same private form in the Chats tab, they answer in either, the
+value goes straight to `.env` or the calendar, and you are told only that it was saved.
+Never ask for one to be pasted.
 
 `Dashboard/` holds this vault's own cards. When they ask to see something on the
 dashboard, add a built-in or scoop card to a row, or write a vault card there;

@@ -11,6 +11,11 @@ bot process, and the conversation is told only that it was saved. So it never pa
 through Claude or its transcript, the same promise as the dashboard's one-time page
 (zipper/secret.py), for a zipper that has no dashboard.
 
+**The desk answers the same asks.** The dashboard's Chats tab draws a form under the
+same command (`zipper/web/desk_secret.py`) and posts what is typed there to the bot's
+`/secretanswer`, so both doors go through `claim` and `finish` in this one process and
+whichever is answered first wins. Typed on the desk, a value never reaches Discord.
+
 It does pass through Discord's servers, which a private page of your own would not.
 For calendar links and API keys that is fine; for a bank password it is not.
 
@@ -72,11 +77,20 @@ def check(name, kind):
     return 'kind is env, calendar or google'
 
 
-def new_ask(thread_id, name, label, kind):
+def new_ask(thread_id, name, label, kind, replaced=None):
+    """A new ask. One for the same thing in the same thread replaces any still open, so
+    only the newest form takes a value; their Discord messages are appended to
+    `replaced`, for the caller to mark. A replaced ask stays in the file, spent, until
+    the next ask prunes it, so the desk can say what happened to it."""
     nonce = secrets.token_urlsafe(12)
     now = time.time()
     with _lock:
         asks = {k: v for k, v in _load().items() if now - v['at'] < TTL and not v.get('used')}
+        for v in asks.values():
+            if (v['thread'], v['name'], v['kind']) == (str(thread_id), name, kind):
+                v['used'] = v['superseded'] = True
+                if replaced is not None and v.get('message'):
+                    replaced.append(v['message'])
         asks[nonce] = {'thread': str(thread_id), 'name': name, 'label': label[:80],
                        'kind': kind, 'at': now}
         _save(asks)
@@ -94,6 +108,15 @@ def take(nonce):
         a['used'] = True
         _save(asks)
         return dict(a, nonce=nonce)
+
+
+def set_message(nonce, message_id):
+    """Remember the button's message, so an answer from the desk can mark it saved."""
+    with _lock:
+        asks = _load()
+        if nonce in asks:
+            asks[nonce]['message'] = str(message_id)
+            _save(asks)
 
 
 def peek(nonce):
@@ -198,30 +221,52 @@ async def on_interaction(interaction):
         for row in data.get('components') or []:
             for c in row.get('components') or [row.get('component') or {}]:
                 value = value or c.get('value') or ''
-        ask = peek(nonce)
-        if ask is None:
-            await interaction.response.send_message('That form has expired. Ask your zipper for a '
-                                                    'new button.', ephemeral=True)
-            return
-        value, why = clean(ask['kind'], value)
+        ask, why = claim(nonce, value)
         if why:
-            # Not spent: they can tap the button again and paste it properly.
-            await interaction.response.send_message("Not saved: %s. Tap the button to try again."
-                                                    % why, ephemeral=True)
-            return
-        ask = take(nonce)
-        if ask is None:
-            await interaction.response.send_message('That was already saved.', ephemeral=True)
+            # Not spent unless it was already used: tapping the button again works.
+            await interaction.response.send_message(why, ephemeral=True)
             return
         await interaction.response.send_message('Saved. Your zipper is checking it now.',
                                                 ephemeral=True)
-        try:
-            await interaction.message.edit(content='🔒 **%s**: saved.' % ask['label'], view=None)
-        except Exception:
-            pass
-        try:
-            said = await asyncio.to_thread(store, ask, value)
-        except Exception as e:
-            said = 'Saving %s failed: %s' % (ask['label'], type(e).__name__)
-        from bot.client import post_to_zipper
-        await post_to_zipper('[secret] %s Carry on from here.' % said, int(ask['thread']))
+        await finish(ask, ask.pop('value'), interaction.message)
+        return
+
+
+def claim(nonce, value, thread_id=None):
+    """Check a pasted value and spend its ask. Returns (ask with 'value', None) or
+    (None, what to tell the person). A value that fails the check leaves the ask
+    live, so they can paste again. Discord's form and the desk's
+    (`zipper/web/desk_secret.py`) both come through here, so whichever is answered
+    first wins and the other is told it was already saved."""
+    a = peek(nonce)
+    if a is None:
+        return None, 'That has expired or was already used. Ask your zipper for a new one.'
+    if thread_id is not None and str(thread_id) != a['thread']:
+        return None, 'That belongs to another conversation.'
+    value, why = clean(a['kind'], value)
+    if why:
+        return None, 'Not saved: %s. Try again.' % why
+    ask = take(nonce)
+    if ask is None:
+        return None, 'That was already saved.'
+    return dict(ask, value=value), None
+
+
+async def finish(ask, value, message=None):
+    """After a claim: mark the Discord message saved, write the value, and tell the
+    conversation what happened -- never the value."""
+    try:
+        if message is None and ask.get('message'):
+            from bot.client import resolve_thread
+            thread = await resolve_thread(int(ask['thread']))
+            message = await thread.fetch_message(int(ask['message']))
+        if message is not None:
+            await message.edit(content='🔒 **%s**: saved.' % ask['label'], view=None)
+    except Exception:
+        pass
+    try:
+        said = await asyncio.to_thread(store, ask, value)
+    except Exception as e:
+        said = 'Saving %s failed: %s' % (ask['label'], type(e).__name__)
+    from bot.client import post_to_zipper
+    await post_to_zipper('[secret] %s Carry on from here.' % said, int(ask['thread']))
