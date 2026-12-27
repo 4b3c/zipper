@@ -3,8 +3,8 @@
 The same command that posts a button in the Discord thread draws this block in the
 chat, so zipper asks once and he answers from whichever window he has open. The
 block finds its ask (`/api/desk/secrets`, zipper/web/desk_secret.py) by name and kind:
-the newest command for a name pairs with the newest ask for it, so an earlier block
-for the same name says it is no longer open. What he types goes to `/api/desk/secret`
+the newest command for a name pairs with the newest ask for it. A new ask for the same
+name replaces the old one (bot/secretask.py:new_ask), so only the newest form is open. What he types goes to `/api/desk/secret`
 and from there to the bot, never into the conversation.
 
 Only the conversation's own stream draws it, not a tester's or an agent's, whose
@@ -49,14 +49,19 @@ function secretResult(s, it){
   s.done = true;
   s.ok = !it.error && /Posted a button/.test(it.text || '');
   if (!s.ok) { secretDraw(s, 'failed'); return; }
-  secretPoll();
+  secretSoon();
 }
+// After the rest of the chunk is drawn: a poll made mid-chunk sees only the blocks
+// so far and would pair an older one with the newest ask. One asked for while a
+// poll is out runs when it returns.
+let secretAgain = false;
+function secretSoon(){ setTimeout(secretPoll, 0); }
 function secretDraw(s, state){
   if (s.state === state) return;
   const first = !s.state;
   s.state = state;
   const say = {open: 'waiting for you', saved: 'saved', expired: 'expired · ask for a new one',
-               gone: 'no longer open', failed: 'not asked · see the command', sending: 'saving…'}[state] || state;
+               gone: 'no longer open', replaced: 'replaced by a newer ask', failed: 'not asked · see the command', sending: 'saving…'}[state] || state;
   s.st.textContent = say;
   s.st.className = 'st ' + (state === 'open' ? 'live' : state === 'saved' ? 'good' : state === 'failed' ? 'bad' : '');
   s.form.style.display = state === 'open' || state === 'sending' ? '' : 'none';
@@ -68,7 +73,8 @@ function secretDraw(s, state){
 let secretBusy = false;
 async function secretPoll(){
   const live = SECRETS.filter(s => s.b.isConnected && s.ok);
-  if (!live.length || secretBusy || !S.tid) return;
+  if (secretBusy) { secretAgain = true; return; }
+  if (!live.length || !S.tid) return;
   secretBusy = true;
   const tid = S.tid;
   try {
@@ -90,7 +96,10 @@ async function secretPoll(){
         secretDraw(s, a.state);
       });
     });
-  } catch (e) {} finally { secretBusy = false; }
+  } catch (e) {} finally {
+    secretBusy = false;
+    if (secretAgain) { secretAgain = false; secretSoon(); }
+  }
 }
 async function secretSave(s){
   const value = s.input.value;

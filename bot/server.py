@@ -390,9 +390,16 @@ async def handle_secretask(request: web.Request) -> web.Response:
         thread = await resolve_thread(thread_id)
         if thread is None or not secretask.is_home(getattr(thread, "guild", None)):
             return web.json_response({"error": "no such thread in this zipper's server"}, status=404)
-        nonce = secretask.new_ask(thread_id, name, label, kind)
+        replaced = []
+        nonce = secretask.new_ask(thread_id, name, label, kind, replaced)
         msg = await secretask.post(thread, nonce, label)
         secretask.set_message(nonce, msg.id)
+        for mid in replaced:
+            try:
+                old = await thread.fetch_message(int(mid))
+                await old.edit(content="🔒 **%s**: replaced by the newer button below." % label, view=None)
+            except Exception:
+                pass
         return web.json_response({"ok": True, "message_id": str(msg.id)})
     except Exception as e:
         return web.json_response({"error": f"{type(e).__name__}: {e}"}, status=500)

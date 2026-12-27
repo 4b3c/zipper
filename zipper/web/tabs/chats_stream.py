@@ -216,7 +216,7 @@ class Stream {
       if (t.tests) { const st = t.tests.querySelector('.st'); st.className = 'st'; st.textContent = 'finished'; }
       if (t.review) { const st = t.review.querySelector('.st'); st.className = 'st'; st.textContent = 'see below'; }
       if (t.agent) agentSettle(t.agent);
-      if (t.secret) { t.secret.done = t.secret.ok = true; secretPoll(); }
+      if (t.secret) { t.secret.done = t.secret.ok = true; secretSoon(); }
     });
   }
   summarize(g){

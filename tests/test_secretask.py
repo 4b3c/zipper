@@ -234,6 +234,20 @@ class SecretFormTest(unittest.IsolatedAsyncioTestCase):
         with open(self.env) as fh:
             self.assertNotIn('late', fh.read())
 
+    async def test_a_new_ask_replaces_the_open_one_for_the_same_thing(self):
+        from zipper.web import desk_secret
+        old = secretask.new_ask(555, 'KEY', 'k', 'env')
+        secretask.set_message(old, 41)
+        other = secretask.new_ask(555, 'OTHER', 'o', 'env')
+        replaced = []
+        new = secretask.new_ask(555, 'KEY', 'k', 'env', replaced)
+        self.assertEqual(replaced, ['41'])
+        self.assertIsNone(secretask.claim(old, 'v', '555')[0])     # the old form takes nothing
+        self.assertIsNotNone(secretask.peek(other))                # a different name is untouched
+        with mock.patch.object(desk_secret, 'PATH', secretask.PATH):
+            got = {a['nonce']: a['state'] for a in desk_secret.asks('555')}
+        self.assertEqual(got, {old: 'replaced', other: 'open', new: 'open'})
+
     async def test_the_desk_lists_asks_without_values(self):
         from zipper.web import desk_secret
         nonce = secretask.new_ask(555, 'KEY', 'Key', 'env')

@@ -34,7 +34,7 @@ def asks(tid):
     for nonce, a in data.items():
         if not isinstance(a, dict) or str(a.get('thread')) != str(tid):
             continue
-        state = 'saved' if a.get('used') else 'expired' if now - (a.get('at') or 0) > TTL else 'open'
+        state = 'replaced' if a.get('superseded') else 'saved' if a.get('used') else 'expired' if now - (a.get('at') or 0) > TTL else 'open'
         out.append({'nonce': nonce, 'name': a.get('name') or '', 'label': a.get('label') or '',
                     'kind': a.get('kind') or 'env', 'at': a.get('at') or 0, 'state': state})
     return sorted(out, key=lambda a: a['at'])

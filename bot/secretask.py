@@ -77,11 +77,20 @@ def check(name, kind):
     return 'kind is env, calendar or google'
 
 
-def new_ask(thread_id, name, label, kind):
+def new_ask(thread_id, name, label, kind, replaced=None):
+    """A new ask. One for the same thing in the same thread replaces any still open, so
+    only the newest form takes a value; their Discord messages are appended to
+    `replaced`, for the caller to mark. A replaced ask stays in the file, spent, until
+    the next ask prunes it, so the desk can say what happened to it."""
     nonce = secrets.token_urlsafe(12)
     now = time.time()
     with _lock:
         asks = {k: v for k, v in _load().items() if now - v['at'] < TTL and not v.get('used')}
+        for v in asks.values():
+            if (v['thread'], v['name'], v['kind']) == (str(thread_id), name, kind):
+                v['used'] = v['superseded'] = True
+                if replaced is not None and v.get('message'):
+                    replaced.append(v['message'])
         asks[nonce] = {'thread': str(thread_id), 'name': name, 'label': label[:80],
                        'kind': kind, 'at': now}
         _save(asks)
