@@ -8,6 +8,8 @@ kinds of work get a block of their own, since he wants to see them at a glance:
 - **Code review**: `zipper code review`. The block follows the review job
   (`/api/desk/review`) and draws the tester's own transcript inside it, with the
   same blocks, live, until the verdict.
+- **Secrets**: `zipper secret NAME --discord`, drawn as a private form
+  (`chats_secret.py`) so he can answer on the desk as well as in Discord.
 - **Agents**: each `Agent` call, following the subagent's own transcript
   (`chats_agents.py`).
 
@@ -17,6 +19,7 @@ title, and any words of his inside it follow as his message. This script runs be
 `$`, `api`, `esc` and `md`.
 """
 from .chats_agents import AGENT_CSS, AGENT_JS
+from .chats_secret import SECRET_CSS, SECRET_JS
 
 STREAM_CSS = r"""
 .blk{margin:8px 0;font-size:13.5px;color:var(--dim);border:1px solid var(--line);border-radius:8px;background:var(--card);padding:0 12px}
@@ -38,7 +41,7 @@ STREAM_CSS = r"""
 .blk.sys{background:var(--me)}
 .blk.sys > .body{color:var(--fg);font-size:14px}
 .edge{text-align:center;color:var(--dim);font-size:12px;padding:6px 0 2px}
-""" + AGENT_CSS
+""" + AGENT_CSS + SECRET_CSS
 
 STREAM_JS = r"""
 const IMG = /\.(png|jpe?g|gif|webp|bmp)$/i;
@@ -165,6 +168,15 @@ class Stream {
       this.tools[it.id].review = b;
       return this.root.appendChild(b);
     }
+    const ask = it.name === 'Bash' && !this.brief && !this.owner && secretAsk(cmd);
+    if (ask) {
+      // A private form for the secret this asks for (chats_secret.py).
+      this.group = null;
+      const s = secretBlock(this, it, ask);
+      s.b.querySelector('.body').appendChild(t);
+      this.tools[it.id].secret = s;
+      return this.root.appendChild(s.b);
+    }
     if (it.name === 'Bash' && TEST_RE.test(cmd)) {
       this.group = null;
       const b = block('tests', '<b>Tests</b> <span class="st live">running…</span>');
@@ -192,6 +204,7 @@ class Stream {
     if (t.group) this.summarize(t.group);
     if (t.tests) this.testsDone(t.tests, it);
     if (t.review) startReview(t.review, it.text, it.error);
+    if (t.secret) secretResult(t.secret, it);
   }
   // A chunk drawn from further back can end on a tool whose result was in the
   // next chunk (already on the page). Mark them done so nothing says "running".
@@ -203,6 +216,7 @@ class Stream {
       if (t.tests) { const st = t.tests.querySelector('.st'); st.className = 'st'; st.textContent = 'finished'; }
       if (t.review) { const st = t.review.querySelector('.st'); st.className = 'st'; st.textContent = 'see below'; }
       if (t.agent) agentSettle(t.agent);
+      if (t.secret) { t.secret.done = t.secret.ok = true; secretPoll(); }
     });
   }
   summarize(g){
@@ -274,4 +288,4 @@ async function pollReview(r){
   } catch (e) {} finally { r.busy = false; if (typeof busy === 'function') busy(S.running); }
 }
 setInterval(() => { if (tabOn('chats')) REVIEWS.forEach(pollReview); }, 2500);
-""" + AGENT_JS
+""" + AGENT_JS + SECRET_JS

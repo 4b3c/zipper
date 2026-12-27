@@ -392,14 +392,40 @@ async def handle_secretask(request: web.Request) -> web.Response:
             return web.json_response({"error": "no such thread in this zipper's server"}, status=404)
         nonce = secretask.new_ask(thread_id, name, label, kind)
         msg = await secretask.post(thread, nonce, label)
+        secretask.set_message(nonce, msg.id)
         return web.json_response({"ok": True, "message_id": str(msg.id)})
     except Exception as e:
         return web.json_response({"error": f"{type(e).__name__}: {e}"}, status=500)
 
 
+_finishing = set()
+
+
+async def handle_secretanswer(request: web.Request) -> web.Response:
+    """A value typed into the desk's form for an ask (zipper/web/desk_secret.py).
+    The same claim as Discord's form, so one ask is saved once whichever door
+    answers it. The value is never logged or echoed."""
+    from bot import secretask
+    try:
+        body = await request.json()
+        ask, why = secretask.claim(str(body.get("nonce") or ""), str(body.get("value") or ""),
+                                   str(body.get("thread_id") or ""))
+        if why:
+            return web.json_response({"ok": False, "error": why})
+        # Answered before the write: a Google sign-in can take seconds, and the
+        # conversation hears the outcome through `[secret]` either way.
+        t = asyncio.create_task(secretask.finish(ask, ask.pop("value")))
+        _finishing.add(t)                       # a bare task can be collected mid-write
+        t.add_done_callback(_finishing.discard)
+        return web.json_response({"ok": True})
+    except Exception as e:
+        return web.json_response({"ok": False, "error": type(e).__name__}, status=500)
+
+
 def setup_routes(app: web.Application):
     app.router.add_post("/send", handle_send)
     app.router.add_post("/secretask", handle_secretask)
+    app.router.add_post("/secretanswer", handle_secretanswer)
     app.router.add_post("/history", handle_history)
     app.router.add_post("/edit", handle_edit)
     app.router.add_post("/react", handle_react)
