@@ -25,9 +25,7 @@ SIDE_CSS = r"""
 .conv.unread{background:color-mix(in srgb,var(--ok) 11%,transparent)}
 .conv.unread .t{font-weight:600}
 .conv.unread:hover{background:color-mix(in srgb,var(--ok) 17%,transparent)}
-.conv .ttl{white-space:pre}
 .conv.unread + .conv.unread{margin-top:2px}
-.conv .ttl.soon{color:var(--warn)}
 .conv .sdot{width:7px;height:7px;border-radius:50%;flex:none;margin-top:8px}
 .sdot.working{background:var(--dim);animation:pulse 1.4s ease-in-out infinite}
 .sdot.unseen{background:var(--ok)}
@@ -97,17 +95,12 @@ function rowHtml(c){
   let m;
   if (c.shelf === 'snoozed') m = (c.wake ? (c.note || c.after ? 'wakeup ' : 'wakes ') + shortWhen(c.wake) : 'wakeup after a command') + (c.note ? ' · ' + c.note : '');
   else if (c.shelf === 'settled') m = 'settled ' + ago(SIDE.now - c.at);
-  else if (bg) m = c.background + (c.desk ? ' · desk' : '');
-  else m = (c.working ? 'working' : c.failed ? 'failed · ' + ago(SIDE.now - c.at) : ago(SIDE.now - c.at));
-  // The prompt cache, counting down while it is warm: the same hour the Discord
-  // thread's "cache expires in ~5m" notice is about. Second on the line, so the
-  // ellipsis takes the desk mark and the size first.
-  const left = cacheLeft(c), ttl = left == null || c.working || bg || c.shelf === 'snoozed' || c.shelf === 'settled' ? ''
-    : '<span class="ttl' + (left <= 10 ? ' soon' : '') + '" title="Prompt cache expires in ' + left + ' min; after that a reply re-reads the whole conversation"> · cache ' + left + 'm</span>';
-  const tail = c.shelf === 'snoozed' || c.shelf === 'settled' || bg ? '' : (c.desk ? ' · desk' : '') + (c.tokens ? ' · ' + Math.round(c.tokens / 1000) + 'k' : '');
+  else m = ago(SIDE.now - c.at);
+  // What it is doing, its cache and its size are the info pane's (chats_info.py);
+  // the dot still says working, needs you or failed at a glance.
   const cls = 'conv' + (c.thread_id === S.tid ? ' on' : '') + (c.shelf === 'unread' ? ' unread' : '') + (c.dim ? ' dim' : '') + (SIDE.menu === c.thread_id ? ' menu' : '');
   return `<a class="${cls}" href="#${esc(c.thread_id)}" data-t="${esc(c.thread_id)}"><span class="sdot ${dot}" title="${esc(tip)}"></span>
-     <div class="body"><div class="t">${esc(c.title)}</div><div class="m">${esc(m)}${ttl}${esc(tail)}</div></div>
+     <div class="body"><div class="t">${esc(c.title)}</div><div class="m">${esc(m)}</div></div>
      <button class="act done" data-do="${c.settled ? 'unsettle' : 'settle'}" title="${c.settled ? 'Unsettle (' + MOD + 'E)' : 'Settle (' + MOD + 'E)'}" tabindex="-1">${c.settled ? '↺' : '✓'}</button>
      <button class="act" title="Actions (right-click)" tabindex="-1">⋯</button></a>`;
 }
@@ -133,6 +126,7 @@ async function loadList(){
     html += more(sh);
   });
   if (d.current) SIDE.rows[d.current.thread_id] = d.current;
+  INFO.skew = d.now - Date.now() / 1000;
   if (INFO.d) infoDraw();              // the info pane reads this row (chats_info.py)
   $('#list').innerHTML = html || (foot ? '<div class="none">Nothing open.</div>' : '<div class="none">No conversations yet.</div>');
   const st = $('#settled'), keep = st.querySelector('.rows')?.scrollTop || 0;
@@ -141,7 +135,8 @@ async function loadList(){
   const cur = SIDE.rows[S.tid];
   $('#top .title').textContent = cur ? cur.title : (S.tid ? 'conversation' : 'New conversation');
   const left = cacheLeft(cur), ce = $('#top .cache');
-  ce.textContent = !S.tid || !cur || cur.working ? '' : left != null ? 'cache expires in ~' + left + 'm' : 'cache expired';
+  // The pane counts it down when open; the bar only says it when the pane is hidden.
+  ce.textContent = !S.tid || !cur || cur.working || infoVisible() ? '' : left != null ? 'cache expires in ~' + left + 'm' : 'cache expired';
   ce.classList.toggle('soon', left != null && left <= 10);
 }
 
@@ -174,9 +169,9 @@ function openMenu(tid, x, y){
   const b = (label, key, fn) => { const e = document.createElement('button'); e.innerHTML = esc(label) + '<kbd>' + esc(key) + '</kbd>'; e.onclick = ev => { ev.stopPropagation(); fn(); }; return e; };
   const m = document.createElement('div'); m.id = 'rowmenu';
   const sep = () => { const s = document.createElement('div'); s.className = 'sep'; m.appendChild(s); };
-  m.appendChild(b(c.pinned ? 'Unpin' : 'Pin', 'p', () => act(tid, c.pinned ? 'unpin' : 'pin')));
-  m.appendChild(b(c.settled ? 'Unsettle' : 'Settle', 'e', () => act(tid, c.settled ? 'unsettle' : 'settle')));
-  m.appendChild(b('Mark unread', 'u', () => act(tid, 'unread')));
+  m.appendChild(b(c.pinned ? 'Unpin' : 'Pin', MOD + 'P', () => act(tid, c.pinned ? 'unpin' : 'pin')));
+  m.appendChild(b(c.settled ? 'Unsettle' : 'Settle', MOD + 'E', () => act(tid, c.settled ? 'unsettle' : 'settle')));
+  m.appendChild(b('Mark unread', MOD + 'U', () => act(tid, 'unread')));
   sep();
   const lab = document.createElement('div'); lab.className = 'lab'; lab.textContent = 'Snooze until'; m.appendChild(lab);
   presets().forEach(([l, t], i) => m.appendChild(b(l, String(i + 1), () => act(tid, 'snooze', t))));

@@ -6,7 +6,9 @@ vault files it holds, its next wakeup) and the plan's usage meters. The numbers 
 from `/api/desk/info` (zipper/web/desk_info.py); the cache, state and wakeup from the
 sidebar's row for the thread (`SIDE.rows`), which already polls.
 
-Drawn as gauges, the style he picked from three on 2026-12-26: the numbers that run
+At the top, what it is doing (waiting for you, working, needs you…) with the cache
+counting down to the second; the sidebar rows and the top bar leave both to this pane
+while it is open. Then gauges, the style he picked from three on 2026-12-26: the numbers that run
 out (context, cache, plan) fill and drain; the counts are tiles; reviews, held files,
 a wakeup and background work are pills. The ⓘ toggle in the top bar hides it; the
 choice is kept in localStorage.
@@ -29,6 +31,11 @@ INFO_CSS = r"""
 #info .bar > i{display:block;height:100%;background:var(--dim);border-radius:3px}
 #info .bar.warn > i{background:var(--warn)} #info .bar.ok > i{background:var(--ok)}
 #info code{font:12px var(--mono)}
+#info .status{display:flex;gap:9px;align-items:flex-start;border:1px solid var(--line);border-radius:8px;background:var(--card);padding:9px 11px;margin-bottom:12px}
+#info .status .sdot{width:9px;height:9px;border-radius:50%;flex:none;margin-top:5px;background:var(--line)}
+#info .status b{display:block;font-size:14.5px;font-weight:600}
+#info .status span{font-size:12px;color:var(--dim)}
+#info .cdown{font-variant-numeric:tabular-nums}
 #info .ring{display:flex;align-items:center;gap:14px;padding:4px 0 10px}
 #info .ring svg{flex:none}
 #info .ring b{display:block;font-size:22px;font-weight:600;line-height:1.1}
@@ -47,11 +54,14 @@ INFO_CSS = r"""
 INFO_JS = r"""
 const INFO = {d: null, tid: '', busy: false};
 function infoShown(){ try { return localStorage.getItem('desk.info') !== '0'; } catch (e) { return true; } }
+// Shown and not hidden by the layout (a narrow window with a file open, a phone).
+function infoVisible(){ const el = $('#info'); return infoShown() && !!el && el.offsetParent !== null; }
 function infoToggle(){
   const on = !infoShown();
   try { localStorage.setItem('desk.info', on ? '1' : '0'); } catch (e) {}
   $('#chatwrap').classList.toggle('noinfo', !on);
   if (on) infoLoad();
+  loadList();                           // the top bar says the cache only while the pane is hidden
 }
 function kfmt(n){ n = +n || 0; return n >= 1e6 ? (n / 1e6).toFixed(n >= 1e7 ? 0 : 1) + 'M' : n >= 1e3 ? Math.round(n / 1e3) + 'k' : String(n); }
 function mb(n){ return n >= 1 << 20 ? (n / (1 << 20)).toFixed(1) + ' MB' : Math.round(n / 1024) + ' KB'; }
@@ -87,6 +97,36 @@ function infoRow(){
   return {c, left, state, wake};
 }
 
+// What the conversation is doing, as one line and a dot (the sidebar's dot classes).
+function infoStatus(r){
+  const c = r.c, bg = !c.working && c.background;
+  if (c.working) return ['working', 'Working', c.background || 'Zipper is on it'];
+  if (c.failed) return ['failed', 'Last turn failed', c.failed];
+  if (c.needs) return ['needs', 'Needs you', 'It asked you something'];
+  if (c.snoozed) return ['', 'Snoozed', r.wake || (c.wake ? 'until ' + shortWhen(c.wake) : '')];
+  if (c.settled) return ['', 'Settled', ''];
+  if (bg) return ['bg', 'Waiting for you', 'While ' + c.background];
+  if (r.wake) return ['', 'Waiting for you', 'It ' + r.wake];
+  return ['unseen', 'Waiting for you', ''];
+}
+// The cache, counted down to the second from the list row's `expires` (server time).
+function cacheText(c){
+  if (c.working) return 'warm';
+  const s = Math.floor((c.expires || 0) - (Date.now() / 1000 + (INFO.skew || 0)));
+  if (!(s > 0)) return 'expired';
+  const h = Math.floor(s / 3600), m = Math.floor(s / 60) % 60, x = String(s % 60).padStart(2, '0');
+  return (h ? h + ':' + String(m).padStart(2, '0') : m) + ':' + x + ' left';
+}
+function cacheTick(){
+  const el = $('#info .cdown'); if (!el || !INFO.d) return;
+  const c = SIDE.rows[S.tid] || {}, t = cacheText(c);
+  el.textContent = t;
+  const s = (c.expires || 0) - (Date.now() / 1000 + (INFO.skew || 0));
+  const bar = $('#info .cbar > i');
+  if (bar) bar.style.width = (c.working ? 100 : Math.max(0, Math.min(100, 100 * s / (INFO.d.cache_life || 3600)))) + '%';
+  el.classList.toggle('bad', !c.working && s > 0 && s < 600);
+}
+
 async function infoLoad(){
   if (!S.tid || !infoShown() || INFO.busy) { if (!S.tid) $('#info').innerHTML = ''; return; }
   INFO.busy = true;
@@ -103,6 +143,7 @@ function infoDraw(){
   const d = INFO.d;
   if (!S.tid || !d || INFO.tid !== S.tid) { el.innerHTML = S.tid ? '<p class="dim">Nothing known about this conversation yet.</p>' : ''; return; }
   el.innerHTML = infoBody(d, infoRow());
+  cacheTick();
 }
 
 function planBars(d, cls){
@@ -119,11 +160,12 @@ function infoBody(d, r){
     + '<circle cx="38" cy="38" r="' + R + '" fill="none" stroke="' + (pct > 80 ? 'var(--warn)' : 'var(--ok)') + '" stroke-width="8" stroke-linecap="round" stroke-dasharray="'
     + (C * pct / 100).toFixed(1) + ' ' + C.toFixed(1) + '" transform="rotate(-90 38 38)"/>'
     + '<text x="38" y="43" text-anchor="middle" font-size="15" font-weight="600" fill="var(--fg)">' + Math.round(pct) + '%</text></svg>';
-  const cachePct = r.c.working ? 100 : r.left != null ? Math.min(100, 100 * r.left * 60 / (d.cache_life || 3600)) : 0;
-  let h = '<div class="model">' + esc(modelName(d.model)) + ' · ' + kfmt(d.window) + ' window</div>'
+  const [dot, said, sub] = infoStatus(r);
+  let h = '<div class="status"><i class="sdot ' + dot + '"></i><div><b>' + esc(said) + '</b>' + (sub ? '<span>' + esc(sub) + '</span>' : '') + '</div></div>'
+    + '<div class="model">' + esc(modelName(d.model)) + ' · ' + kfmt(d.window) + ' window</div>'
     + '<div class="ring">' + ring + '<div><b>' + kfmt(d.context) + '</b><span class="dim">of context in use' + (d.compactions ? ' · compacted ' + d.compactions + '×' : '') + '</span></div></div>'
-    + '<div class="meter"><div class="lbl"><span>Prompt cache</span><span><b>' + esc(r.c.working ? 'warm' : r.left != null ? r.left + 'm' : 'cold') + '</b></span></div>'
-    + '<div class="bar ok"><i style="width:' + cachePct + '%"></i></div></div>'
+    + '<div class="meter" title="A reply while the cache is warm is cheap; after it expires the whole conversation is re-read"><div class="lbl"><span>Prompt cache</span><span><b class="cdown">' + esc(cacheText(r.c)) + '</b></span></div>'
+    + '<div class="bar ok cbar"><i style="width:0%"></i></div></div>'
     + planBars(d, 'meter')
     + '<div class="tiles">'
     + [[d.messages, 'your messages'], [d.tools, 'tool calls'], [kfmt(d.output), 'tokens written'], [mb(d.bytes), 'transcript'],
@@ -138,6 +180,7 @@ function infoBody(d, r){
 }
 
 $('#chatwrap').classList.toggle('noinfo', !infoShown());
+setInterval(() => { if (tabOn('chats')) cacheTick(); }, 1000);
 setInterval(() => { if (tabOn('chats') && S.tid && infoShown()) infoLoad(); }, 10000);
 // The sidebar's row (cache, state) moves between info loads: redraw from it.
 setInterval(() => { if (tabOn('chats') && INFO.d) infoDraw(); }, 5000);

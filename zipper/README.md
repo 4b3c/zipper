@@ -331,9 +331,10 @@ as a Discord message, and a new desk conversation first opens a Discord thread t
   under 2 s ago), newest message first. **Unread** and **Read** hold threads whose prompt cache
   is still warm (under `convcore.IDLE_EXPIRY`, an hour, since the last turn from either door):
   Unread while there is a reply he has not opened or he marked it unread, tinted and bold,
-  Read once he has. Each row counts the cache down ("cache 23m", amber under ten minutes), and
-  the open conversation's header says "cache expires in ~Nm" or "cache expired", the same
-  hour the Discord thread's notice is about. **Active**: cold threads, read or not, by when
+  Read once he has. A row is its title, a dot and when it last moved; what it is doing and
+  its cache (the same hour the Discord thread's notice is about) are the info pane's, which
+  counts the cache down to the second. With the pane hidden, the header says "cache expires
+  in ~Nm" or "cache expired". **Active**: cold threads, read or not, by when
   each last came back, meaning his last message from either door, the last turn's end, or
   the titler marking it needs-you, whichever is latest.
   **Snoozed**: a manual snooze, or a pending `zipper later` wakeup (read from later's own jobs,
@@ -364,7 +365,8 @@ as a Discord message, and a new desk conversation first opens a Discord thread t
 - **The info pane** (`tabs/chats_info.py`, data from `web/desk_info.py`): a column on the
   right of the open conversation with its model and context against the window Claude Code's
   settings name, the cache, its counts (messages, tool calls, agents, compactions), the code
-  reviews it submitted, files it holds, its next wakeup and the plan meters, drawn as gauges
+  reviews it submitted, files it holds, its next wakeup and the plan meters, under a status
+  line (waiting for you, working, needs you, failed, snoozed), drawn as gauges
   (a context ring, draining bars, tiles, pills). The ⓘ button hides it.
 - **The titler** (`zipper/titler.py`). After every finished turn (`convhead._mark_end` and the
   Stop hook, which both report it; and when a scheduled pass or topic check opens a thread),
