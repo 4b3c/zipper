@@ -108,7 +108,7 @@ function rowHtml(c){
   const cls = 'conv' + (c.thread_id === S.tid ? ' on' : '') + (c.shelf === 'unread' ? ' unread' : '') + (c.dim ? ' dim' : '') + (SIDE.menu === c.thread_id ? ' menu' : '');
   return `<a class="${cls}" href="#${esc(c.thread_id)}" data-t="${esc(c.thread_id)}"><span class="sdot ${dot}" title="${esc(tip)}"></span>
      <div class="body"><div class="t">${esc(c.title)}</div><div class="m">${esc(m)}${ttl}${esc(tail)}</div></div>
-     <button class="act done" data-do="${c.settled ? 'unsettle' : 'settle'}" title="${c.settled ? 'Unsettle (e)' : 'Settle (e)'}" tabindex="-1">${c.settled ? '↺' : '✓'}</button>
+     <button class="act done" data-do="${c.settled ? 'unsettle' : 'settle'}" title="${c.settled ? 'Unsettle (' + MOD + 'E)' : 'Settle (' + MOD + 'E)'}" tabindex="-1">${c.settled ? '↺' : '✓'}</button>
      <button class="act" title="Actions (right-click)" tabindex="-1">⋯</button></a>`;
 }
 
@@ -133,6 +133,7 @@ async function loadList(){
     html += more(sh);
   });
   if (d.current) SIDE.rows[d.current.thread_id] = d.current;
+  if (INFO.d) infoDraw();              // the info pane reads this row (chats_info.py)
   $('#list').innerHTML = html || (foot ? '<div class="none">Nothing open.</div>' : '<div class="none">No conversations yet.</div>');
   const st = $('#settled'), keep = st.querySelector('.rows')?.scrollTop || 0;
   st.innerHTML = foot; st.classList.toggle('closed', !SETTLED_OPEN);

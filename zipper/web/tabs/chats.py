@@ -12,6 +12,7 @@ the heartbeat runs only then, and leaving the tab says so at once, so a reply
 that lands while he is on another tab pings his phone (`deskstate.py`).
 """
 from .chats_stream import STREAM_CSS, STREAM_JS
+from .chats_info import INFO_CSS, INFO_JS
 from ..desk_stats import CSS as STATS_CSS
 from .chats_side import SIDE_CSS, SIDE_JS
 
@@ -258,6 +259,7 @@ function openConv(tid){
   $('#err').textContent = ''; $('#stop').style.display = 'none'; $('#top .state').textContent = '';
   S.background = ''; $('#status .inner').innerHTML = '';     // the old thread's rows, until this one polls
   SIDE.hold = ''; closeMenu();
+  INFO.d = null; infoDraw(); infoLoad();
   loadList(); poll(); beat();
   // Moving with j/k keeps the keyboard on the list; anything else is about to type.
   if (!SIDE.keynav) $('#box').focus();
@@ -453,17 +455,18 @@ openConv(location.hash.slice(1));
 
 HTML = ('<aside id="side"><div class="shead"><b>Chats</b>'
         '<button id="help" title="Shortcuts (?)" onclick="help()">?</button>'
-        '<button id="new" title="New conversation (c)">+ New</button></div>'
+        '<button id="new" title="New conversation (Ctrl/⌘+O)">+ New</button></div>'
         '<div id="list"></div><div id="settled" class="closed"></div></aside>'
         '<div id="chatwrap"><main id="main"><div id="top"><button id="menu">&#9776;</button>'
         '<span class="title"></span><span class="cache" title="The prompt cache: a reply before it expires is cheap; after, the whole conversation is re-read"></span><span class="state"></span>'
-        '<button id="stop" style="display:none">Stop</button></div>'
+        '<button id="stop" style="display:none">Stop</button>'
+        '<button id="infobtn" title="Info about this conversation" onclick="infoToggle()">ⓘ</button></div>'
         '<div id="log"><div class="inner"></div></div><div id="err"></div>'
         '<div id="status"><div class="inner"></div></div>'
         '<div id="compose"><div class="inner"><div id="topics"></div><div id="atts"></div>'
         '<textarea id="box" rows="1" placeholder="Message Zipper (paste or drop images)"></textarea>'
         '</div></div></main><div id="peekbar" title="Drag to resize"></div>'
-        '<section id="peek" class="fview"></section></div>')
+        '<section id="peek" class="fview"></section><aside id="info"></aside></div>')
 
 
 TITLE = 'Chats · Zipper'
@@ -471,4 +474,4 @@ TITLE = 'Chats · Zipper'
 
 def render(query=''):
     """(css, html, js) for the shell; the markup never depends on the query."""
-    return CSS + STREAM_CSS + STATS_CSS + SIDE_CSS, HTML, STREAM_JS + SIDE_JS + JS
+    return CSS + STREAM_CSS + STATS_CSS + SIDE_CSS + INFO_CSS, HTML, STREAM_JS + SIDE_JS + INFO_JS + JS

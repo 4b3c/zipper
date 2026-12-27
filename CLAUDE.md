@@ -41,7 +41,7 @@ Dependencies are allowed where they earn their place; `requirements.txt` lists t
 | `zipper/web/home.py` | The Dashboard tab's content and the built-in panels (week, day, queue, zipper) that cards wrap |
 | `zipper/web/render.py` | The `/views`, `/tasks` and `/canvas` pages, and helpers `home.py` shares |
 | `zipper/web/shell.py`, `zipper/web/tabs/`, `zipper/web/theme.py` | The app: one page with four tabs (Dashboard, Chats, Files, Graph), each a module in `tabs/`, loaded when first opened; `theme.py` is the one palette and bar every page uses |
-| `zipper/web/desk.py`, `zipper/deskstate.py`, `desk_list.py`, `zipper/deskmarks.py` | The Chats tab's API: thread conversations, mirrored silently into Discord; presence decides whether a reply pings. Files (`files.py`) and the vault graph (`graph.py`) serve their tabs |
+| `zipper/web/desk.py`, `zipper/deskstate.py`, `desk_list.py`, `zipper/deskmarks.py` | The Chats tab's API: thread conversations, mirrored silently into Discord; presence decides whether a reply pings. Files (`files.py`) and the vault graph (`graph.py`) serve their tabs; `desk_info.py` feeds the info pane |
 | `zipper/titler.py` | After each turn, one Haiku call at a time: the conversation's title, needs-you, and settling quiet scheduled turns |
 | `zipper/web/js.py` `css.py` | Scripts and styles for the list pages (`TERM_JS`/`TERM_CSS` are the retired Claude card) |
 | `zipper/settings.py` `setup.py` | The vault's `settings.json`; `init`, the setup guide's assembly, the Stop hook |
