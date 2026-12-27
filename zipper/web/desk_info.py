@@ -46,6 +46,7 @@ def _scan(path):
     """One pass over a transcript. Main-thread rows only: a subagent's turns are its own."""
     out = {'model': '', 'context': 0, 'output': 0, 'messages': 0, 'tools': 0, 'agents': 0,
            'compactions': 0, 'started': '', 'last': ''}
+    written = {}        # message id -> output tokens: one reply spans several rows, each with its usage
     with open(path, 'rb') as fh:
         for raw in fh:
             try:
@@ -70,7 +71,7 @@ def _scan(path):
                                                   'cache_read_input_tokens'))
                 if tot:
                     out['context'] = tot
-                out['output'] += u.get('output_tokens') or 0
+                written[msg.get('id') or id(d)] = u.get('output_tokens') or 0
                 if msg.get('model') and not str(msg['model']).startswith('<'):
                     out['model'] = msg['model']
                 for b in content if isinstance(content, list) else []:
@@ -87,6 +88,7 @@ def _scan(path):
                         and not any(isinstance(b, dict) and b.get('type') == 'tool_result'
                                     for b in content):
                     out['messages'] += 1
+    out['output'] = sum(written.values())
     return out
 
 

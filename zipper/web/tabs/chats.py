@@ -455,7 +455,7 @@ openConv(location.hash.slice(1));
 
 HTML = ('<aside id="side"><div class="shead"><b>Chats</b>'
         '<button id="help" title="Shortcuts (?)" onclick="help()">?</button>'
-        '<button id="new" title="New conversation (c)">+ New</button></div>'
+        '<button id="new" title="New conversation (Ctrl/⌘+O)">+ New</button></div>'
         '<div id="list"></div><div id="settled" class="closed"></div></aside>'
         '<div id="chatwrap"><main id="main"><div id="top"><button id="menu">&#9776;</button>'
         '<span class="title"></span><span class="cache" title="The prompt cache: a reply before it expires is cheap; after, the whole conversation is re-read"></span><span class="state"></span>'

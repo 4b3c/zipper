@@ -22,9 +22,12 @@ class Info(unittest.TestCase):
                'output_tokens': 40}
         lines = [
             row(type='user', timestamp='2026-12-26T01:00:00Z', message={'content': 'hello'}),
+            # One reply written as two rows, each carrying the reply's usage: counted once.
             row(type='assistant', timestamp='2026-12-26T01:00:05Z',
-                message={'model': 'claude-opus-5-5', 'usage': use, 'content': [
-                    {'type': 'tool_use', 'name': 'Bash', 'input': {}},
+                message={'id': 'm1', 'model': 'claude-opus-5-5', 'usage': use, 'content': [
+                    {'type': 'tool_use', 'name': 'Bash', 'input': {}}]}),
+            row(type='assistant', timestamp='2026-12-26T01:00:06Z',
+                message={'id': 'm1', 'model': 'claude-opus-5-5', 'usage': use, 'content': [
                     {'type': 'tool_use', 'name': 'Agent', 'input': {}}]}),
             row(type='user', message={'content': [{'type': 'tool_result', 'content': 'ok'}]}),
             row(type='user', isMeta=True, message={'content': 'skill body'}),

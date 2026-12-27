@@ -100,7 +100,10 @@ function reviewSay(r){
 function infoRow(){
   const c = SIDE.rows[S.tid] || {}, left = cacheLeft(c);
   const state = c.working ? 'working' : c.failed ? 'failed' : c.snoozed ? 'snoozed' : c.settled ? 'settled' : 'idle';
-  const wake = c.wake && c.wake.due ? ago(Math.max(0, c.wake.due - SIDE.now)) : c.wake && c.wake.after ? 'after a command' : '';
+  // desk_list's row: `wake` is an epoch (a `zipper later` job or a snooze), `note` and
+  // `after` sit beside it. A snooze has neither, and its state already says snoozed.
+  const job = !!(c.note || c.after);
+  const wake = c.wake && job ? ago(Math.max(0, c.wake - SIDE.now)) : !c.wake && c.after ? 'after a command' : '';
   return {c, left, state, wake};
 }
 
@@ -200,7 +203,7 @@ const INFO_DRAW = {
       html: '<a href="' + esc(x.url) + '" target="_blank">#' + esc(x.pr) + '</a> ' + esc(x.title) + ' · <span class="' + c + '">' + esc(s) + (x.round > 1 ? ' (round ' + x.round + ')' : '') + '</span>'}); });
     ev.sort((a, b) => b.at - a.at);
     const pending = [];
-    if (r.wake) pending.push('Wakes itself in ' + esc(r.wake) + (r.c.note ? ': ' + esc(r.c.note) : '') + '.');
+    if (r.wake) pending.push((r.wake === 'after a command' ? 'Wakes itself after a command' : 'Wakes itself in ' + esc(r.wake)) + (r.c.note ? ': ' + esc(r.c.note) : '') + '.');
     d.held.forEach(f => pending.push('Holds <code>' + esc(f) + '</code> until the turn ends.'));
     if (pending.length) h += '<h4>Waiting on</h4>' + pending.map(p => '<p>' + p + '</p>').join('');
     if (ev.length) h += '<h4>Code it proposed</h4><ol>' + ev.map(e => '<li class="' + e.cls + '">' + e.html + '<span class="t">' + esc(e.t) + '</span></li>').join('') + '</ol>';
