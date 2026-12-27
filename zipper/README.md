@@ -361,6 +361,12 @@ as a Discord message, and a new desk conversation first opens a Discord thread t
   starts no turn. Keys all hold Ctrl (⌘ on a Mac) and work while typing, so a bare letter
   is only ever a letter: J/K or Alt+↑/↓ move, E settle, P pin, S snooze then `1`-`5` (`0`
   unsnoozes), U unread, O new (C is copy), Z undo outside the message box, `/` the list.
+- **The info pane** (`tabs/chats_info.py`, data from `web/desk_info.py`): a column on the
+  right of the open conversation with its model and context against the window Claude Code's
+  settings name, the cache, its counts (messages, tool calls, agents, compactions), the code
+  reviews it submitted, files it holds, its next wakeup and the plan meters. The ⓘ button hides
+  it. Three styles while one is picked: `?info=a` inspector, `b` gauges, `c` story; the choice
+  is remembered.
 - **The titler** (`zipper/titler.py`). After every finished turn (`convhead._mark_end` and the
   Stop hook, which both report it; and when a scheduled pass or topic check opens a thread),
   one Haiku call reads a condensed transcript -- each turn's prompts and final reply, newest

@@ -28,7 +28,7 @@ from .base import *
 from .base import chat, conversations
 from .feed import publish
 from .. import convcore, convhead, deskmarks, deskstate, settings, stopturn
-from . import files, graph, desk_agents, desk_origin
+from . import files, graph, desk_agents, desk_origin, desk_info
 
 GLYPH = '\U0001F5A5️'      # what marks a desk message in the thread
 TAIL_BYTES = 2_000_000           # first load reads this much of a transcript
@@ -648,7 +648,7 @@ def get(handler):
     """GET /api/desk/*. True if handled. The page itself is the app's Chats tab (shell.py)."""
     path, _, query = handler.path.partition('?')
     q = urllib.parse.parse_qs(query)
-    if files.get(handler) or graph.get(handler):
+    if files.get(handler) or graph.get(handler) or desk_info.get(handler):
         return True
     if path == '/api/desk/unseen':
         # The app's Chats badge (shell.py): replies not yet seen that came in

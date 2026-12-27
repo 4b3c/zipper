@@ -133,6 +133,7 @@ async function loadList(){
     html += more(sh);
   });
   if (d.current) SIDE.rows[d.current.thread_id] = d.current;
+  if (INFO.d) infoDraw();              // the info pane reads this row (chats_info.py)
   $('#list').innerHTML = html || (foot ? '<div class="none">Nothing open.</div>' : '<div class="none">No conversations yet.</div>');
   const st = $('#settled'), keep = st.querySelector('.rows')?.scrollTop || 0;
   st.innerHTML = foot; st.classList.toggle('closed', !SETTLED_OPEN);
