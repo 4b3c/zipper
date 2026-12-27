@@ -358,9 +358,9 @@ as a Discord message, and a new desk conversation first opens a Discord thread t
   tomorrow 09:00, Monday 09:00 in the browser's timezone, sent as a timestamp), unsnooze, mark
   unread, and undo of the last one. Settling archives the Discord thread; the next message in
   it from either side unarchives it. A snooze ends by its time passing, read lazily, so it
-  starts no turn. Keys, with the message box unfocused (Esc leaves it): `j`/`k` or Alt+↑/↓
-  move, `e` settle, `p` pin, `s` snooze then `1`-`5` (`0` unsnoozes), `u` unread, `c` new,
-  `z` or Ctrl+Z undo, `?` the list. While typing, Alt+Shift+E/P/S/U/Z.
+  starts no turn. Keys all hold Ctrl (⌘ on a Mac) and work while typing, so a bare letter
+  is only ever a letter: J/K or Alt+↑/↓ move, E settle, P pin, S snooze then `1`-`5` (`0`
+  unsnoozes), U unread, O new (C is copy), Z undo outside the message box, `/` the list.
 - **The titler** (`zipper/titler.py`). After every finished turn (`convhead._mark_end` and the
   Stop hook, which both report it; and when a scheduled pass or topic check opens a thread),
   one Haiku call reads a condensed transcript -- each turn's prompts and final reply, newest
