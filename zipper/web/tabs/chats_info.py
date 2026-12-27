@@ -6,10 +6,9 @@ vault files it holds, its next wakeup) and the plan's usage meters. The numbers 
 from `/api/desk/info` (zipper/web/desk_info.py); the cache, state and wakeup from the
 sidebar's row for the thread (`SIDE.rows`), which already polls.
 
-Three ways to draw it while he picks one, chosen by `?info=a|b|c` on the page and
-remembered: **a** an inspector (labelled rows in sections), **b** gauges (a context
-ring, draining bars, tiles), **c** a story (what is happening now and what the
-conversation has done, in sentences). The toggle in the top bar hides it; the
+Drawn as gauges, the style he picked from three on 2026-12-26: the numbers that run
+out (context, cache, plan) fill and drain; the counts are tiles; reviews, held files,
+a wakeup and background work are pills. The ⓘ toggle in the top bar hides it; the
 choice is kept in localStorage.
 
 Loaded after the sidebar script and before the chat script: `S` belongs to the chat
@@ -30,43 +29,23 @@ INFO_CSS = r"""
 #info .bar > i{display:block;height:100%;background:var(--dim);border-radius:3px}
 #info .bar.warn > i{background:var(--warn)} #info .bar.ok > i{background:var(--ok)}
 #info code{font:12px var(--mono)}
-/* a: inspector */
-#info.a h4{margin:14px 0 6px;font-size:11px;text-transform:uppercase;letter-spacing:.06em;color:var(--dim);font-weight:600}
-#info.a h4:first-child{margin-top:2px}
-#info.a .kv{display:flex;gap:10px;padding:2px 0;align-items:baseline}
-#info.a .kv > span:first-child{color:var(--dim);flex:none;width:100px}
-#info.a .kv > span:last-child{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-#info.a .pr{display:block;padding:3px 0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-/* b: gauges */
-#info.b .ring{display:flex;align-items:center;gap:14px;padding:4px 0 10px}
-#info.b .ring svg{flex:none}
-#info.b .ring b{display:block;font-size:22px;font-weight:600;line-height:1.1}
-#info.b .meter{margin:10px 0}
-#info.b .meter .lbl{display:flex;justify-content:space-between;font-size:12px;color:var(--dim)}
-#info.b .meter .lbl b{color:var(--fg);font-weight:600}
-#info.b .tiles{display:grid;grid-template-columns:1fr 1fr;gap:6px;margin:12px 0}
-#info.b .tile{border:1px solid var(--line);border-radius:8px;padding:7px 9px;background:var(--card)}
-#info.b .tile b{display:block;font-size:17px;font-weight:600}
-#info.b .tile span{font-size:11.5px;color:var(--dim)}
-#info.b .ichips{display:flex;flex-wrap:wrap;gap:5px;margin-top:6px}
-#info.b .ich{border:1px solid var(--line);border-radius:999px;padding:2px 9px;font-size:12px;white-space:nowrap}
-#info.b .model{font-size:12px;color:var(--dim);margin-bottom:2px}
-/* c: story */
-#info.c .now{border:1px solid var(--line);border-radius:8px;background:var(--card);padding:10px 12px;margin-bottom:12px}
-#info.c .now .head{font-weight:600;margin-bottom:4px}
-#info.c p{margin:0 0 9px;line-height:1.45}
-#info.c ol{list-style:none;margin:0;padding:0 0 0 12px;border-left:2px solid var(--line)}
-#info.c li{position:relative;padding:0 0 10px 6px;line-height:1.4}
-#info.c li:before{content:'';position:absolute;left:-18px;top:5px;width:8px;height:8px;border-radius:50%;background:var(--dim)}
-#info.c li.good:before{background:var(--ok)} #info.c li.bad:before{background:var(--warn)}
-#info.c li .t{display:block;font-size:11.5px;color:var(--dim)}
-#info.c h4{margin:14px 0 8px;font-size:12px;color:var(--dim);font-weight:600}
+#info .ring{display:flex;align-items:center;gap:14px;padding:4px 0 10px}
+#info .ring svg{flex:none}
+#info .ring b{display:block;font-size:22px;font-weight:600;line-height:1.1}
+#info .meter{margin:10px 0}
+#info .meter .lbl{display:flex;justify-content:space-between;font-size:12px;color:var(--dim)}
+#info .meter .lbl b{color:var(--fg);font-weight:600}
+#info .tiles{display:grid;grid-template-columns:1fr 1fr;gap:6px;margin:12px 0}
+#info .tile{border:1px solid var(--line);border-radius:8px;padding:7px 9px;background:var(--card)}
+#info .tile b{display:block;font-size:17px;font-weight:600}
+#info .tile span{font-size:11.5px;color:var(--dim)}
+#info .ichips{display:flex;flex-wrap:wrap;gap:5px;margin-top:6px}
+#info .ich{border:1px solid var(--line);border-radius:999px;padding:2px 9px;font-size:12px;white-space:nowrap}
+#info .model{font-size:12px;color:var(--dim);margin-bottom:2px}
 """
 
 INFO_JS = r"""
-const INFO = {d: null, tid: '', busy: false,
-  style: (() => { const q = new URLSearchParams(location.search).get('info');
-    try { if (q) localStorage.setItem('desk.info.style', q); return q || localStorage.getItem('desk.info.style') || 'a'; } catch (e) { return q || 'a'; } })()};
+const INFO = {d: null, tid: '', busy: false};
 function infoShown(){ try { return localStorage.getItem('desk.info') !== '0'; } catch (e) { return true; } }
 function infoToggle(){
   const on = !infoShown();
@@ -103,7 +82,8 @@ function infoRow(){
   // desk_list's row: `wake` is an epoch (a `zipper later` job or a snooze), `note` and
   // `after` sit beside it. A snooze has neither, and its state already says snoozed.
   const job = !!(c.note || c.after);
-  const wake = c.wake && job ? ago(Math.max(0, c.wake - SIDE.now)) : !c.wake && c.after ? 'after a command' : '';
+  const secs = c.wake ? c.wake - SIDE.now : 0;      // ago() says 'now' under 90s
+  const wake = c.wake && job ? (secs < 90 ? 'wakes in a minute' : 'wakes in ' + ago(secs)) : !c.wake && c.after ? 'wakes after a command' : '';
   return {c, left, state, wake};
 }
 
@@ -122,94 +102,40 @@ function infoDraw(){
   const el = $('#info'); if (!el) return;
   const d = INFO.d;
   if (!S.tid || !d || INFO.tid !== S.tid) { el.innerHTML = S.tid ? '<p class="dim">Nothing known about this conversation yet.</p>' : ''; return; }
-  el.className = INFO.style;
-  el.innerHTML = (INFO_DRAW[INFO.style] || INFO_DRAW.a)(d, infoRow());
+  el.innerHTML = infoBody(d, infoRow());
 }
 
-function ctxBar(d){
-  const pct = d.window ? Math.min(100, 100 * d.context / d.window) : 0;
-  return '<div class="bar' + (pct > 80 ? ' warn' : '') + '"><i style="width:' + pct.toFixed(1) + '%"></i></div>';
-}
-function cacheSay(r){ return r.c.working ? 'warm (a turn is running)' : r.left != null ? 'warm · ' + r.left + 'm left' : 'cold · next reply re-reads it'; }
 function planBars(d, cls){
   return (d.plan || []).map(m => '<div class="' + cls + '"><div class="lbl"><span>' + esc(m.name === 'session' ? '5-hour limit' : m.name === 'week' ? 'Weekly limit' : m.name)
     + '</span><span><b>' + Math.round(m.pct) + '%</b>' + (m.resets ? ' · resets in ' + esc(until(m.resets)) : '') + '</span></div>'
     + '<div class="bar' + (m.pct > 80 ? ' warn' : '') + '"><i style="width:' + Math.min(100, m.pct) + '%"></i></div></div>').join('');
 }
 
-const INFO_DRAW = {
-  // a: an inspector -- labelled rows in sections, like an issue's sidebar.
-  a(d, r){
-    const kv = (k, v, cls) => '<div class="kv"><span>' + esc(k) + '</span><span' + (cls ? ' class="' + cls + '"' : '') + ' title="' + esc(String(v).replace(/<[^>]+>/g, '')) + '">' + v + '</span></div>';
-    let h = '<h4>Model</h4>' + kv('Model', esc(modelName(d.model))) + kv('Window', kfmt(d.window) + ' tokens')
-      + '<h4>Context</h4>' + kv('In use', kfmt(d.context) + ' · ' + (d.window ? Math.round(100 * d.context / d.window) : 0) + '%') + ctxBar(d)
-      + kv('Cache', esc(cacheSay(r)), r.left != null || r.c.working ? 'good' : '') + kv('Compacted', d.compactions ? d.compactions + '×' : 'never')
-      + '<h4>Conversation</h4>' + kv('State', esc(r.state), r.state === 'working' ? 'live' : r.state === 'failed' ? 'bad' : '')
-      + kv('Started', esc(since(d.started)) + ' ago') + kv('Opened from', d.from === 'desk' ? 'the desk' : 'Discord')
-      + (d.topic ? kv('Topic', esc(d.topic)) : '')
-      + kv('Your messages', d.messages) + kv('Tool calls', d.tools) + (d.agents ? kv('Agents', d.agents) : '')
-      + kv('Written', kfmt(d.output) + ' tokens') + kv('Transcript', mb(d.bytes))
-      + kv('Session', '<code>' + esc((d.session || '').slice(0, 8)) + '</code>');
-    if (d.reviews.length || d.held.length || r.wake || r.c.background) {
-      h += '<h4>Work</h4>';
-      d.reviews.forEach(x => { const [s, c] = reviewSay(x); h += '<a class="pr" href="' + esc(x.url) + '" target="_blank" title="' + esc(x.title) + '">#' + esc(x.pr) + ' <span class="' + c + '">' + esc(s) + '</span> · ' + esc(x.title) + '</a>'; });
-      d.held.forEach(f => { h += kv('Holds', '<code>' + esc(f) + '</code>'); });
-      if (r.wake) h += kv('Wakes in', esc(r.wake));
-      if (r.c.background) h += kv('Running', esc(r.c.background), 'live');
-    }
-    if ((d.plan || []).length) h += '<h4>Plan</h4>' + d.plan.map(m => kv(m.name === 'session' ? '5-hour' : m.name === 'week' ? 'Weekly' : m.name,
-      Math.round(m.pct) + '%' + (m.resets ? ' · resets ' + esc(until(m.resets)) : ''), m.pct > 80 ? 'bad' : '')).join('');
-    return h;
-  },
-  // b: gauges -- the numbers that run out, drawn as things that fill and drain.
-  b(d, r){
-    const pct = d.window ? Math.min(100, 100 * d.context / d.window) : 0, R = 30, C = 2 * Math.PI * R;
-    const ring = '<svg width="76" height="76" viewBox="0 0 76 76"><circle cx="38" cy="38" r="' + R + '" fill="none" stroke="var(--line)" stroke-width="8"/>'
-      + '<circle cx="38" cy="38" r="' + R + '" fill="none" stroke="' + (pct > 80 ? 'var(--warn)' : 'var(--ok)') + '" stroke-width="8" stroke-linecap="round" stroke-dasharray="'
-      + (C * pct / 100).toFixed(1) + ' ' + C.toFixed(1) + '" transform="rotate(-90 38 38)"/>'
-      + '<text x="38" y="43" text-anchor="middle" font-size="15" font-weight="600" fill="var(--fg)">' + Math.round(pct) + '%</text></svg>';
-    const cachePct = r.c.working ? 100 : r.left != null ? Math.min(100, 100 * r.left * 60 / (d.cache_life || 3600)) : 0;
-    let h = '<div class="model">' + esc(modelName(d.model)) + ' · ' + kfmt(d.window) + ' window</div>'
-      + '<div class="ring">' + ring + '<div><b>' + kfmt(d.context) + '</b><span class="dim">of context in use' + (d.compactions ? ' · compacted ' + d.compactions + '×' : '') + '</span></div></div>'
-      + '<div class="meter"><div class="lbl"><span>Prompt cache</span><span><b>' + esc(r.c.working ? 'warm' : r.left != null ? r.left + 'm' : 'cold') + '</b></span></div>'
-      + '<div class="bar ok"><i style="width:' + cachePct + '%"></i></div></div>'
-      + planBars(d, 'meter')
-      + '<div class="tiles">'
-      + [[d.messages, 'your messages'], [d.tools, 'tool calls'], [kfmt(d.output), 'tokens written'], [mb(d.bytes), 'transcript'],
-         [since(d.started), 'since it started'], [d.agents, 'agents']].map(([v, l]) => '<div class="tile"><b>' + esc(String(v)) + '</b><span>' + esc(l) + '</span></div>').join('')
-      + '</div>';
-    const chips = d.reviews.map(x => { const [s, c] = reviewSay(x); return '<a class="ich" href="' + esc(x.url) + '" target="_blank" title="' + esc(x.title) + '">#' + esc(x.pr) + ' <span class="' + c + '">' + esc(s) + '</span></a>'; })
-      .concat(d.held.map(f => '<span class="ich" title="' + esc(f) + '">holds ' + esc(f.split('/').pop()) + '</span>'))
-      .concat(r.wake ? ['<span class="ich">wakes in ' + esc(r.wake) + '</span>'] : [])
-      .concat(r.c.background ? ['<span class="ich live">' + esc(r.c.background) + '</span>'] : []);
-    if (chips.length) h += '<div class="dim" style="font-size:12px">Out in the world</div><div class="ichips">' + chips.join('') + '</div>';
-    return h;
-  },
-  // c: a story -- what is happening now, then what this conversation has done.
-  c(d, r){
-    const pct = d.window ? Math.round(100 * d.context / d.window) : 0;
-    const now = r.c.working ? 'Zipper is working.' + (r.c.background ? ' ' + esc(r.c.background) + '.' : '')
-      : r.state === 'failed' ? 'The last turn failed.' : r.c.background ? 'Idle, with ' + esc(r.c.background) + '.' : 'Idle, waiting for you.';
-    let h = '<div class="now"><div class="head">' + now + '</div>'
-      + '<p>' + esc(modelName(d.model)) + ', carrying <b>' + kfmt(d.context) + '</b> of its ' + kfmt(d.window) + ' window (' + pct + '%).</p>' + ctxBar(d)
-      + '<p class="dim" style="margin-top:6px">' + (r.c.working ? 'The cache is warm.' : r.left != null ? 'The cache is warm for ' + r.left + ' more minutes; a reply now is cheap.' : 'The cache has expired: the next reply re-reads all ' + kfmt(d.context) + '.') + '</p>'
-      + ((d.plan || []).length ? '<p class="dim">Plan: ' + d.plan.map(m => (m.name === 'session' ? '5-hour' : m.name === 'week' ? 'weekly' : m.name) + ' ' + Math.round(m.pct) + '%').join(', ') + ' used.</p>' : '')
-      + '</div>';
-    h += '<p>' + (d.from === 'desk' ? 'Started here' : 'Started in Discord') + ' ' + esc(since(d.started)) + ' ago' + (d.topic ? ' in ' + esc(d.topic) : '')
-      + '. You sent ' + d.messages + ' message' + (d.messages === 1 ? '' : 's') + '; Zipper made ' + d.tools + ' tool call' + (d.tools === 1 ? '' : 's')
-      + (d.agents ? ' and ran ' + d.agents + ' agent' + (d.agents === 1 ? '' : 's') : '') + (d.compactions ? ', and the context was compacted ' + d.compactions + '×' : '') + '.</p>';
-    const ev = [];
-    d.reviews.forEach(x => { const [s, c] = reviewSay(x); ev.push({at: x.at, cls: c, t: ago(Math.max(0, d.now - x.at)) + ' ago',
-      html: '<a href="' + esc(x.url) + '" target="_blank">#' + esc(x.pr) + '</a> ' + esc(x.title) + ' · <span class="' + c + '">' + esc(s) + (x.round > 1 ? ' (round ' + x.round + ')' : '') + '</span>'}); });
-    ev.sort((a, b) => b.at - a.at);
-    const pending = [];
-    if (r.wake) pending.push((r.wake === 'after a command' ? 'Wakes itself after a command' : 'Wakes itself in ' + esc(r.wake)) + (r.c.note ? ': ' + esc(r.c.note) : '') + '.');
-    d.held.forEach(f => pending.push('Holds <code>' + esc(f) + '</code> until the turn ends.'));
-    if (pending.length) h += '<h4>Waiting on</h4>' + pending.map(p => '<p>' + p + '</p>').join('');
-    if (ev.length) h += '<h4>Code it proposed</h4><ol>' + ev.map(e => '<li class="' + e.cls + '">' + e.html + '<span class="t">' + esc(e.t) + '</span></li>').join('') + '</ol>';
-    return h;
-  },
-};
+// The numbers that run out, drawn as things that fill and drain: a context ring,
+// the cache and plan bars, then tiles for the counts and pills for the work it has out.
+function infoBody(d, r){
+  const pct = d.window ? Math.min(100, 100 * d.context / d.window) : 0, R = 30, C = 2 * Math.PI * R;
+  const ring = '<svg width="76" height="76" viewBox="0 0 76 76"><circle cx="38" cy="38" r="' + R + '" fill="none" stroke="var(--line)" stroke-width="8"/>'
+    + '<circle cx="38" cy="38" r="' + R + '" fill="none" stroke="' + (pct > 80 ? 'var(--warn)' : 'var(--ok)') + '" stroke-width="8" stroke-linecap="round" stroke-dasharray="'
+    + (C * pct / 100).toFixed(1) + ' ' + C.toFixed(1) + '" transform="rotate(-90 38 38)"/>'
+    + '<text x="38" y="43" text-anchor="middle" font-size="15" font-weight="600" fill="var(--fg)">' + Math.round(pct) + '%</text></svg>';
+  const cachePct = r.c.working ? 100 : r.left != null ? Math.min(100, 100 * r.left * 60 / (d.cache_life || 3600)) : 0;
+  let h = '<div class="model">' + esc(modelName(d.model)) + ' · ' + kfmt(d.window) + ' window</div>'
+    + '<div class="ring">' + ring + '<div><b>' + kfmt(d.context) + '</b><span class="dim">of context in use' + (d.compactions ? ' · compacted ' + d.compactions + '×' : '') + '</span></div></div>'
+    + '<div class="meter"><div class="lbl"><span>Prompt cache</span><span><b>' + esc(r.c.working ? 'warm' : r.left != null ? r.left + 'm' : 'cold') + '</b></span></div>'
+    + '<div class="bar ok"><i style="width:' + cachePct + '%"></i></div></div>'
+    + planBars(d, 'meter')
+    + '<div class="tiles">'
+    + [[d.messages, 'your messages'], [d.tools, 'tool calls'], [kfmt(d.output), 'tokens written'], [mb(d.bytes), 'transcript'],
+       [since(d.started), 'since it started'], [d.agents, 'agents']].map(([v, l]) => '<div class="tile"><b>' + esc(String(v)) + '</b><span>' + esc(l) + '</span></div>').join('')
+    + '</div>';
+  const chips = d.reviews.map(x => { const [s, c] = reviewSay(x); return '<a class="ich" href="' + esc(x.url) + '" target="_blank" title="' + esc(x.title) + '">#' + esc(x.pr) + ' <span class="' + c + '">' + esc(s) + '</span></a>'; })
+    .concat(d.held.map(f => '<span class="ich" title="' + esc(f) + '">holds ' + esc(f.split('/').pop()) + '</span>'))
+    .concat(r.wake ? ['<span class="ich" title="' + esc(r.c.note || r.c.after || '') + '">' + esc(r.wake) + '</span>'] : [])
+    .concat(r.c.background ? ['<span class="ich live">' + esc(r.c.background) + '</span>'] : []);
+  if (chips.length) h += '<div class="dim" style="font-size:12px">Out in the world</div><div class="ichips">' + chips.join('') + '</div>';
+  return h;
+}
 
 $('#chatwrap').classList.toggle('noinfo', !infoShown());
 setInterval(() => { if (tabOn('chats') && S.tid && infoShown()) infoLoad(); }, 10000);
