@@ -178,7 +178,7 @@ async function poll(){
     const stick = atBottom() || S.offset < 0;
     S.stream = S.stream || new Stream($('#log .inner'));
     S.stream.session = d.session;
-    if (S.offset < 0) { S.stream.reset(); REVIEWS.length = 0; }
+    if (S.offset < 0) { S.stream.reset(); REVIEWS.length = 0; SECRETS.length = 0; }
     d.items.forEach(it => S.stream.add(it));
     S.offset = d.offset;
     if (d.start != null && S.start == null) {
@@ -249,7 +249,7 @@ function loadDraft(tid){
 
 function openConv(tid){
   if (S.draftFor !== (tid || '')) loadDraft(tid);
-  S.tid = tid; S.sendErr = ''; S.offset = -1; S.start = null; S.tools = {}; S.pending = []; S.waiting = 0; S.waitEl = null; REVIEWS.length = 0;
+  S.tid = tid; S.sendErr = ''; S.offset = -1; S.start = null; S.tools = {}; S.pending = []; S.waiting = 0; S.waitEl = null; REVIEWS.length = 0; SECRETS.length = 0;
   if (S.stream) S.stream.group = null;
   CHATS.classList.remove('lists');
   $('#log .inner').innerHTML = tid ? '' : '<div class="empty">A new conversation opens its Discord thread silently when you send.<div id="stats"></div></div>';
