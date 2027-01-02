@@ -1,11 +1,14 @@
-"""`stop` from Discord: end the running turn, drop what queued behind it, ask what next.
+"""`stop` from Discord: end the running turn; what queued behind it runs next.
 
-A message sent mid-turn still queues (`convhead._turn_lock`); only the bare word
-`stop` interrupts. It signals the turn's `claude` and every process under it -- the
-tools it is running go with it -- writes a stop marker that releases every message waiting on
-the lock without running it, and asks in the thread what to do instead. The next
-message finds the lock free and runs at once, prefixed with a line telling Claude
-that its last turn was cut off, so it does not resume it unasked.
+A message sent mid-turn still queues (`convhead._turn_lock`, `turnqueue`); only the
+bare word `stop` interrupts. It signals the turn's `claude` and every process under
+it -- the tools it is running go with it -- and writes a stop marker. **The queue is
+kept:** every message waiting behind the stopped turn runs next, as one turn (his
+rule, 2027-01-01: he sends a message, then stops the turn so it gets read). With
+nothing waiting, it asks in the thread what to do instead. Either way the first turn
+after the stop is told its predecessor was cut off, so it does not resume it unasked
+(`convhead._gather` adds the note). Dropping the queue is not the alternative: a
+message he stopped for was lost that way.
 
 The marker is a file holding the stop time, not a flag that is cleared: a waiter
 compares it with when it started waiting, so a message sent after the stop is never
@@ -17,9 +20,20 @@ from .core import INBOX
 from . import turnstatus
 
 ASK = '[Stopped] What would you like Zipper to do instead?'
+RUNNING = '[Stopped] Running what you sent meanwhile.'
 NOTE = ('[The operator stopped your previous turn before it finished; anything it '
         'was doing may be half-done. Do not resume it unless this asks you to. '
         'Their message:]\n\n')
+
+
+def waiting(thread_id):
+    """How many messages wait behind the turn. Read *before* `stop`: the moment the
+    turn dies they are taken and started, and a count read after would say none."""
+    from . import turnqueue
+    try:
+        return turnqueue.count(thread_id)
+    except Exception:
+        return 0
 
 
 def is_stop(text):
@@ -46,7 +60,7 @@ def _write(thread_id, rec):
 
 
 def stopped_since(thread_id, t0):
-    """Was this thread stopped after `t0`? A queued message asks while it waits."""
+    """Was this thread stopped after `t0`? A stopped turn is not a failed one."""
     return _read(thread_id).get('at', 0) > t0
 
 
