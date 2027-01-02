@@ -170,8 +170,12 @@ def _lock_path(thread_id):
     return os.path.join(INBOX, 'head-%s.lock' % thread_id)
 
 
+class Merged(Exception):
+    """This message was taken into another waiter's turn and answered there."""
+
+
 @contextlib.contextmanager
-def _turn_lock(thread_id, timeout=TURN_TIMEOUT, on_queue=None):
+def _turn_lock(thread_id, timeout=TURN_TIMEOUT, on_queue=None, ticket=None):
     """One turn at a time per conversation. A message arriving mid-turn waits.
 
     Two `--resume` processes against one session id would interleave writes to
@@ -184,43 +188,51 @@ def _turn_lock(thread_id, timeout=TURN_TIMEOUT, on_queue=None):
     that this does not, and it was considered and dropped on 2026-09-17 --
     a follow-up should land after the current turn rather than steer it. So
     there is no mid-turn injection path: a message is queued, in arrival
-    order, and delivered when the conversation is next free. The one way to
-    cut in is the bare word `stop` (`stopturn`), which ends the turn and
-    drops the queue rather than steering either. `deliver` reports the wait as `queued_for` so a caller can
-    say "queued behind a running turn" instead of going quiet.
+    order, and delivered when the conversation is next free -- all of them in
+    one turn, concatenated (`turnqueue`). The one way to cut in is the bare
+    word `stop` (`stopturn`), which ends the running turn; what was waiting
+    then runs at once. `deliver` reports the wait as `queued_for` so a caller
+    can say "queued behind a running turn" instead of going quiet.
+
+    `ticket` is the caller's message (`{'text': ...}`). Given one, a caller that
+    has to wait queues it in `turnqueue`, and raises `Merged` if another turn
+    takes it meanwhile: it was answered there, and has nothing left to run.
 
     What this must never do is lose the message or report it delivered while it
     is still waiting -- see `tests/headless.py:case_busy`, which holds a
     conversation in a long tool-using turn and then sends into it.
     """
     os.makedirs(INBOX, exist_ok=True)
-    from . import stopturn
+    from . import turnqueue
     fh = open(_lock_path(thread_id), 'a+')
     waited = 0.0
-    t0 = time.time()
     end = None if timeout is None else time.time() + timeout
+    held = False
     try:
         while True:
             try:
                 fcntl.flock(fh, fcntl.LOCK_EX | fcntl.LOCK_NB)
+                held = True
                 break
             except OSError:
-                if waited == 0.0 and on_queue:
-                    on_queue()          # safely waiting: that is a delivery answer
-                if stopturn.stopped_since(thread_id, t0):
-                    # `stop` in Discord: everything queued behind the stopped turn
-                    # is dropped, so what is sent next runs at once.
-                    raise RuntimeError('stopped by the operator before it ran')
+                if waited == 0.0:
+                    if ticket is not None:
+                        ticket['id'] = turnqueue.add(thread_id, ticket['text'])
+                    if on_queue:
+                        on_queue()      # safely waiting: that is a delivery answer
+                elif ticket and ticket.get('id') and not turnqueue.waiting(thread_id, ticket['id']):
+                    raise Merged()
                 if end is not None and time.time() >= end:
+                    if ticket and ticket.get('id') and not turnqueue.withdraw(thread_id, ticket['id']):
+                        raise Merged()  # taken in the instant it gave up
                     raise TimeoutError('another turn is still running')
                 time.sleep(0.25)
                 waited += 0.25
-        # Checked again with the lock in hand: a turn that exits within one poll
-        # of the stop frees the lock before a waiter has looked at the marker.
-        if waited and stopturn.stopped_since(thread_id, t0):
-            raise RuntimeError('stopped by the operator before it ran')
         yield waited
     finally:
+        if ticket and ticket.get('id') and not held:
+            with contextlib.suppress(Exception):
+                turnqueue.withdraw(thread_id, ticket['id'])     # never left for a turn to find
         with contextlib.suppress(OSError):
             fcntl.flock(fh, fcntl.LOCK_UN)
         fh.close()
@@ -288,6 +300,31 @@ def _events(proc, timeout):
                 yield None
 
 
+def _gather(thread_id, text, ticket):
+    """With the turn lock held: this message plus every one waiting, as one prompt.
+
+    Oldest first; this caller's own message is among them if it waited, last if
+    it did not (it arrived after them). None if another turn already took it.
+    The first turn after a `stop` is told its predecessor was cut off, here and
+    not at the door, so a message that waited through the stop carries the note.
+    When the prompt is not the text the door noted, it is noted too: the Stop hook
+    forwards a reply only for a prompt it has a fingerprint for.
+    """
+    from . import stopturn, turnqueue
+    texts = turnqueue.take(thread_id, ticket.get('id'))
+    if texts is None:
+        return None
+    if not ticket.get('id'):
+        texts.append(text)
+    body = stopturn.take_note(thread_id) + turnqueue.join(texts)
+    if body != text:
+        doors = [convcore.delivered_from(thread_id, t) for t in texts]
+        door = 'discord' if 'discord' in doors else next((d for d in doors if d), '')
+        if door:
+            convcore.note_delivery(thread_id, body, door)
+    return body
+
+
 def _run_turn(thread_id, text, timeout, out, on_echo=None, on_queue=None):
     """Hand the message over and read the turn to its end. Fills `out` in place.
 
@@ -306,13 +343,13 @@ def _run_turn(thread_id, text, timeout, out, on_echo=None, on_queue=None):
 def _mark_end(thread_id, out, t0):
     """Tell the desk's sidebar the turn is over, and whether it failed.
 
-    A stopped turn is not a failure, and neither is one that never ran because
-    `stop` dropped it from the queue. The Stop hook records the end too, since
+    A stopped turn is not a failure, and neither is a message answered inside
+    another waiter's turn (`merged`): that turn marks the end. The Stop hook records the end too, since
     this reader dies with the web server while the turn it started does not.
     """
     try:
         from . import deskmarks, stopturn
-        if not out['echoed'] and not out['error']:
+        if out.get('merged') or (not out['echoed'] and not out['error']):
             return
         failed = ''
         if not stopturn.stopped_since(thread_id, t0):
@@ -331,8 +368,12 @@ def _mark_end(thread_id, out, t0):
 
 def _turn(thread_id, text, timeout, mode, out, on_echo, on_queue):
     try:
-        with _turn_lock(thread_id, timeout, on_queue=on_queue) as waited:
+        ticket = {'text': text}
+        with _turn_lock(thread_id, timeout, on_queue=on_queue, ticket=ticket) as waited:
             out['queued_for'] = waited
+            text = _gather(thread_id, text, ticket)
+            if text is None:
+                raise Merged()
             if waited:
                 # It waited behind another turn, whose reply cleared the
                 # indicator and the status. This turn is starting now; say so.
@@ -357,6 +398,11 @@ def _turn(thread_id, text, timeout, mode, out, on_echo, on_queue):
                     thread_id, text, timeout, out, on_echo)
                 if out['echoed'] or force or not _collision(err):
                     break
+    except Merged:
+        # Answered inside another waiter's turn, which owns the reply and the
+        # sidebar's end mark. Delivered, then; nothing failed.
+        out.update(merged=True, turn_ok=True)
+        return out
     except (TimeoutError, RuntimeError) as e:
         out['error'] = str(e)
         return out
@@ -491,6 +537,7 @@ def deliver(thread_id, text, wait='turn', timeout=None):
         recorded    the turn ran to completion (`result` event)
         reply       the assistant text, which `paste` never saw at all
         queued_for  seconds spent waiting on a turn already in flight
+        merged      it waited, and another waiter's turn took it in (`turnqueue`)
 
     **The two witnesses answer different questions, and callers want different
     ones.** `echoed` is delivery: Claude Code handing back the message it
@@ -519,7 +566,7 @@ def deliver(thread_id, text, wait='turn', timeout=None):
     """
     out = {'ok': False, 'error': '', 'echoed': False, 'recorded': False,
            'turn_ok': False, 'reply': '', 'session_id': '', 'resumed': False,
-           'queued_for': 0.0, 'queued': False}
+           'queued_for': 0.0, 'queued': False, 'merged': False}
     echoed, done = threading.Event(), threading.Event()
 
     def queued():
@@ -535,8 +582,8 @@ def deliver(thread_id, text, wait='turn', timeout=None):
         try:
             _run_turn(thread_id, text, timeout, out, on_echo=echoed.set,
                       on_queue=queued)
-            if wait == 'echo':
-                _refused(thread_id, out)
+            if wait == 'echo' and not out['merged']:
+                _refused(thread_id, out)        # the turn that took it says so
         except Exception as e:                      # a thread dying silently is
             out['error'] = out['error'] or repr(e)  # how a message goes missing
         finally:

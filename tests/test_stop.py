@@ -1,4 +1,4 @@
-"""`stop` in Discord: the marker, the queue it drops, and the process tree it ends.
+"""`stop` in Discord: the marker, the queue it keeps (and merges), and the process tree it ends.
 
     python3 -m unittest tests.test_stop -v
 """
@@ -13,7 +13,7 @@ os.environ.update(ZIPPER_SETTINGS=os.path.join(TMP, 'settings.json'),
                   ZIPPER_VAULT=os.path.join(TMP, 'vault'))
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
-from zipper import convhead, stopturn   # noqa: E402
+from zipper import convhead, stopturn, turnqueue   # noqa: E402
 
 
 def tearDownModule():
@@ -46,57 +46,86 @@ class Marker(unittest.TestCase):
 
 
 class Queue(unittest.TestCase):
-    def test_queued_message_is_dropped_and_the_next_runs(self):
+    """His rule, 2027-01-01: stopping runs what was queued; several queued are one turn."""
+
+    def waiter(self, tid, text, got, key, timeout=10):
+        ticket = {'text': text}
+        try:
+            with convhead._turn_lock(tid, timeout=timeout, ticket=ticket):
+                r = convhead._gather(tid, text, ticket)
+                got[key] = 'merged' if r is None else r     # _turn raises Merged on None
+        except convhead.Merged:
+            got[key] = 'merged'
+        except TimeoutError:
+            got[key] = 'timeout'
+
+    def test_queued_message_survives_the_stop_and_runs_with_the_note(self):
         tid, got = 'q1', {}
         with convhead._turn_lock(tid):                 # the running turn
-            def waiter():
-                try:
-                    with convhead._turn_lock(tid):
-                        got['ran'] = True
-                except RuntimeError as e:
-                    got['error'] = str(e)
-            t = threading.Thread(target=waiter)
+            t = threading.Thread(target=self.waiter, args=(tid, 'confetti looks bad', got, 'a'))
             t.start()
             time.sleep(0.5)
+            self.assertEqual(stopturn.waiting(tid), 1)
             with mock.patch.object(stopturn, 'pids', return_value=[]):
                 stopturn.stop(tid)
-            t.join(3)
-        self.assertNotIn('ran', got)
-        self.assertIn('stopped', got['error'])
-        with convhead._turn_lock(tid, timeout=1):      # sent after the stop: runs
-            pass
+        t.join(5)                                      # the stopped turn let go
+        self.assertEqual(got['a'], stopturn.NOTE + 'confetti looks bad')
+        self.assertEqual(stopturn.waiting(tid), 0)
 
-
-    def test_lock_freed_right_after_the_stop_still_drops_the_waiter(self):
-        # The turn lets go within one 0.25s poll of the stop -- the waiter gets the
-        # lock without ever failing to take it after the marker was written.
+    def test_two_queued_messages_are_one_turn_in_order(self):
         tid, got = 'q2', {}
-        held = threading.Event()
-        release = threading.Event()
+        with convhead._turn_lock(tid):
+            ta = threading.Thread(target=self.waiter, args=(tid, 'first', got, 'a'))
+            ta.start()
+            time.sleep(0.4)
+            tb = threading.Thread(target=self.waiter, args=(tid, 'second', got, 'b'))
+            tb.start()
+            time.sleep(0.4)
+        ta.join(5)
+        tb.join(5)
+        ran = [v for v in got.values() if v != 'merged']
+        self.assertEqual(ran, ['first\n\nsecond'])
+        self.assertEqual(sorted(got.values()).count('merged'), 1)
 
-        def turn():
-            with convhead._turn_lock(tid):
-                held.set()
-                release.wait(5)
-        tt = threading.Thread(target=turn)
-        tt.start()
-        held.wait(2)
+    def test_a_free_conversation_takes_the_waiting_ones_first(self):
+        # A message that finds the lock free in the instant a turn ended still
+        # answers what was waiting, before itself.
+        tid = 'q3'
+        turnqueue.add(tid, 'older')
+        ticket = {'text': 'newer'}
+        with convhead._turn_lock(tid, ticket=ticket):
+            self.assertEqual(convhead._gather(tid, 'newer', ticket), 'older\n\nnewer')
 
-        def waiter():
-            try:
-                with convhead._turn_lock(tid):
-                    got['ran'] = True
-            except RuntimeError as e:
-                got['error'] = str(e)
-        tw = threading.Thread(target=waiter)
-        tw.start()
-        time.sleep(0.4)
-        with mock.patch.object(stopturn, 'pids', return_value=[]):
-            stopturn.stop(tid)
-        release.set()                                  # freed 0ms after the marker
-        tt.join(3)
-        tw.join(3)
-        self.assertNotIn('ran', got)
+    def test_a_dead_waiter_is_not_answered(self):
+        tid = 'q4'
+        with turnqueue._locked(tid) as q:
+            q['rows'].append({'id': 'x', 'text': 'ghost', 'at': 1, 'pid': 2 ** 22 + 7})
+        self.assertEqual(stopturn.waiting(tid), 0)
+        with convhead._turn_lock(tid, ticket={'text': 'live'}) as _:
+            self.assertEqual(convhead._gather(tid, 'live', {'text': 'live'}), 'live')
+
+    def test_a_waiter_that_gives_up_takes_its_message_back(self):
+        tid, got = 'q5', {}
+        with convhead._turn_lock(tid):
+            self.waiter(tid, 'too late', got, 'a', timeout=0.6)
+        self.assertEqual(got['a'], 'timeout')
+        self.assertEqual(stopturn.waiting(tid), 0)
+
+    def test_the_merged_prompt_is_noted_for_the_reply_hook(self):
+        from zipper import convcore
+        tid, got = 'q6', {}
+        convcore.note_delivery(tid, 'one', 'desk')
+        convcore.note_delivery(tid, 'two', 'discord')
+        with convhead._turn_lock(tid):
+            ta = threading.Thread(target=self.waiter, args=(tid, 'one', got, 'a'))
+            ta.start()
+            time.sleep(0.4)
+            tb = threading.Thread(target=self.waiter, args=(tid, 'two', got, 'b'))
+            tb.start()
+            time.sleep(0.4)
+        ta.join(5)
+        tb.join(5)
+        self.assertEqual(convcore.delivered_from(tid, 'one\n\ntwo'), 'discord')
 
 
 class Tree(unittest.TestCase):

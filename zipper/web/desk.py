@@ -512,10 +512,12 @@ def stop(tid):
     tid = str(tid)
     if not convhead.turn_running(tid):
         return {'ok': True, 'stopped': [], 'note': 'nothing is running'}
+    waiting = stopturn.waiting(tid)
     pids = stopturn.stop(tid)
-    chat.discord_typing(False, tid)
-    chat.discord_status(False, tid, label='stopped')
-    chat.discord_send(stopturn.ASK, thread_id=tid, silent=True)
+    if not waiting:     # else the queued turn is starting and owns the indicator
+        chat.discord_typing(False, tid)
+        chat.discord_status(False, tid, label='stopped')
+    chat.discord_send(stopturn.RUNNING if waiting else stopturn.ASK, thread_id=tid, silent=True)
     return {'ok': True, 'stopped': pids}
 
 
@@ -636,7 +638,6 @@ def _accept(tid, text, topic, mirror):
     if topic:
         from .. import scoops
         body = scoops.load('topics').conversation(topic, text)
-    body = stopturn.take_note(tid) + body
     deskstate.mark(tid, True)       # he just typed: he is here
     threading.Thread(target=_handoff, args=(tid, text, body, mirror), daemon=True).start()
     return {'ok': True, 'thread_id': tid}
